@@ -209,12 +209,11 @@ def load_media(files: list[dict]) -> list[dict]:
 	media = []
 	for f in files:
 		try:
-			doc = frappe.get_doc("File", {"file_url": f["file_url"]})
-			content = doc.get_content()
+			from techo_ai.tools.files import file_bytes
+
+			content = file_bytes(frappe.get_doc("File", {"file_url": f["file_url"]}))
 		except Exception:
 			continue
-		if isinstance(content, str):
-			content = content.encode()
 		if content and len(content) <= MAX_FILE_BYTES:
 			media.append(
 				{"mime": f["mime"], "name": f.get("name"), "data": base64.b64encode(content).decode()}

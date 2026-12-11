@@ -40,6 +40,18 @@ def get_file(file: str):
 	return doc
 
 
+def file_bytes(doc) -> bytes:
+	"""The file exactly as stored. File.get_content() can return text: on some Frappe 16 releases it
+	decodes any file that happens to decode (a PNG decodes as Windows-1252), which corrupts images."""
+	path = doc.get_full_path()
+	if not path or not os.path.exists(path):
+		raise frappe.DoesNotExistError(f"The file {doc.file_name} is not on this server.")
+	if os.path.getsize(path) > MAX_BYTES:
+		raise frappe.ValidationError("The file is larger than 8 MB, too large to read here.")
+	with open(path, "rb") as f:
+		return f.read()
+
+
 @ai_tool(describe=lambda file="", **_: f"Read file {os.path.basename(str(file))}")
 def read_file(file: str) -> dict | str:
 	"""Read a file: a PDF (an invoice, a bill, a statement), a photo or screenshot, a spreadsheet
@@ -51,11 +63,7 @@ def read_file(file: str) -> dict | str:
 	"""
 	doc = get_file(file)
 	ext = os.path.splitext(doc.file_name or doc.file_url or "")[1].lower()
-	content = doc.get_content()
-	if isinstance(content, str):
-		content = content.encode()
-	if len(content or b"") > MAX_BYTES:
-		raise frappe.ValidationError("The file is larger than 8 MB, too large to read here.")
+	content = file_bytes(doc)
 	if ext in IMAGE_TYPES:
 		return show_files(
 			f"Image {doc.file_name}:", [FileForModel(doc.file_url, IMAGE_TYPES[ext], doc.file_name)]

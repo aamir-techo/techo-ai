@@ -31,6 +31,16 @@ jobs:
     needs: lint
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    # the newest v16, and the oldest release Techo AI supports (16.50, the version on our server)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - frappe: version-16
+            erpnext: version-16
+          - frappe: v16.50.0
+            erpnext: v16.50.0
+    name: tests (frappe ${{ matrix.frappe }})
 
     services:
       mariadb:
@@ -74,17 +84,17 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/pip
-          key: pip-${{ runner.os }}-v16-${{ hashFiles('techo_ai/pyproject.toml') }}
+          key: pip-${{ runner.os }}-${{ matrix.frappe }}-${{ hashFiles('techo_ai/pyproject.toml') }}
 
       - name: Set up the bench
         run: |
           pip install frappe-bench
-          bench init --skip-redis-config-generation --frappe-branch version-16 --python "$(which python)" ~/frappe-bench
+          bench init --skip-redis-config-generation --frappe-branch ${{ matrix.frappe }} --python "$(which python)" ~/frappe-bench
           cd ~/frappe-bench
           bench set-config -g redis_cache redis://127.0.0.1:13000
           bench set-config -g redis_queue redis://127.0.0.1:11000
           bench set-config -g redis_socketio redis://127.0.0.1:13000
-          bench get-app --branch version-16 https://github.com/frappe/erpnext
+          bench get-app --branch ${{ matrix.erpnext }} https://github.com/frappe/erpnext
           bench get-app techo_ai "$GITHUB_WORKSPACE/techo_ai"
 
       - name: Make a fresh site
