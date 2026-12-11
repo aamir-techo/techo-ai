@@ -8,6 +8,7 @@ import json
 import frappe
 from frappe import _
 
+from techo_ai.agent import chat as chats
 from techo_ai.agent import registry, runner
 from techo_ai.agent.providers import ProviderError, from_settings
 
@@ -41,12 +42,16 @@ def _own_chat(name: str, for_update: bool = False):
 @frappe.whitelist(methods=["GET"])
 def bootinfo() -> dict:
 	"""What the screen needs before the first chat."""
+	from techo_ai.channels import whatsapp
+
 	enabled = bool(frappe.db.get_single_value("AI Assistant Settings", "enabled"))
 	return {
 		"can_use": can_use(),
 		"enabled": enabled,
 		"is_admin": "System Manager" in frappe.get_roles(),
 		"anant": "anant" in frappe.get_installed_apps(),
+		"whatsapp": whatsapp.enabled(),
+		"whatsapp_linked": frappe.db.get_value("AI WhatsApp Link", {"user": frappe.session.user}, "phone"),
 	}
 
 
@@ -56,7 +61,7 @@ def list_chats() -> list[dict]:
 	return frappe.get_all(
 		"AI Chat",
 		filters={"user": frappe.session.user},
-		fields=["name", "title", "status", "modified"],
+		fields=["name", "title", "status", "channel", "modified"],
 		order_by="modified desc",
 		limit=50,
 	)
@@ -82,6 +87,7 @@ def get_chat(chat: str) -> dict:
 	return {
 		"name": doc.name,
 		"title": doc.title,
+		"channel": doc.channel,
 		"status": doc.status,
 		"error": doc.error,
 		"messages": _render(doc, tools),
@@ -108,7 +114,7 @@ def _render(doc, tools) -> list[dict]:
 				{
 					"kind": "step",
 					"tool": row.tool_name,
-					"changes": bool(tool and tool.requires_confirmation),
+					"changes": bool(tool and tool.changes_data),
 					"summary": tool.summary(call.get("arguments") or {}) if tool else row.tool_name,
 					"outcome": row.outcome,
 					"detail": (row.content or "")[:600],
@@ -118,37 +124,18 @@ def _render(doc, tools) -> list[dict]:
 
 
 @frappe.whitelist(methods=["POST"])
-def send_message(text: str, chat: str | None = None) -> str:
-	"""Add the person's message and start the assistant. Returns the chat name."""
+def send_message(text: str, chat: str | None = None, files: str | list | None = None) -> str:
+	"""Add the person's message (and the files they uploaded) and start the assistant. Returns
+	the chat name."""
 	_require_access()
 	text = (text or "").strip()
+	files = frappe.parse_json(files) if isinstance(files, str) else files
+	if not text and files:
+		text = _("Here are some files.")
 	if not text:
 		frappe.throw(_("Type a message first."))
-	if chat:
-		doc = _own_chat(chat, for_update=True)
-		if doc.status == runner.THINKING:
-			frappe.throw(_("The assistant is still working on your last message. Wait for it to finish."))
-		if doc.status == runner.WAITING and doc.pending_calls:
-			# a new message instead of a decision: the waiting changes are not made
-			for call in json.loads(doc.pending_calls):
-				runner.add_message(
-					doc,
-					"tool",
-					runner.NOT_DONE_TEXT,
-					tool_call_id=call["id"],
-					tool_name=call["name"],
-					outcome="Declined",
-				)
-			doc.pending_calls = None
-	else:
-		doc = frappe.get_doc({"doctype": "AI Chat", "user": frappe.session.user, "title": _title(text)})
-		doc.flags.ignore_permissions = True
-		doc.insert()
-	runner.add_message(doc, "user", text)
-	doc.status = runner.THINKING
-	doc.error = None
-	doc.flags.ignore_permissions = True
-	doc.save()
+	doc = _own_chat(chat, for_update=True) if chat else chats.new_chat(text)
+	chats.add_turn(doc, text, files or [])
 	runner.enqueue(doc.name)
 	return doc.name
 
@@ -208,8 +195,3 @@ def test_connection() -> dict:
 		"ok": True,
 		"message": _("The model replied: {0}").format((reply.text or "(an empty reply)")[:200]),
 	}
-
-
-def _title(text: str) -> str:
-	line = text.splitlines()[0].strip()
-	return line if len(line) <= 60 else line[:57].rstrip() + "..."

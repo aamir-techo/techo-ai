@@ -50,5 +50,8 @@ def add_inspection(task: str, template: str) -> dict:
 	"""
 	from anant.services.checks import add_planned
 
+	from techo_ai.agent.audit import note_change
+
 	check = add_planned(task, template)
+	note_change(frappe.get_doc("Task", task), f"Inspection {check.name} planned")
 	return {"task": task, "inspection": check.name, "inspection_type": check.doctype, "status": check.status}

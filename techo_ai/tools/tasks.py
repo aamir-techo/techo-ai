@@ -5,6 +5,7 @@ from __future__ import annotations
 import frappe
 from frappe.utils import get_fullname, getdate
 
+from techo_ai.agent.audit import note_change
 from techo_ai.agent.registry import ai_tool
 from techo_ai.tools.records import _result
 
@@ -74,6 +75,7 @@ def create_task(
 			},
 		)
 	task.insert()
+	note_change(task, "Created")
 	_assign(task, [user], subject)
 	result = _result(task)
 	result["assigned_to"] = user

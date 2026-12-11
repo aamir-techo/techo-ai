@@ -1,18 +1,23 @@
 """The agent loop.
 
-One message from the person starts a background job that runs as that person:
+One message starts a background job that runs as the person (or, for a scheduled job, as the
+job's user):
 
 1. send the chat so far to the model, with the list of tools;
 2. the model answers with text, tool calls, or both;
-3. tools that only read run straight away; tools that change data wait for approval (when
-   "Ask before changing anything" is on), and the job stops until the person decides;
+3. tools that only read run straight away; tools that change data wait for approval, and the job
+   stops until someone decides. A chat set to make changes without asking (a scheduled job an
+   administrator set up that way) runs them straight away, except tools that always ask, such as
+   sending email;
 4. tool results go back to the model, and the loop repeats until it answers without tool calls.
 
-Each step is saved and committed, so the chat screen shows progress while the job runs.
+Each step is saved and committed, so the chat screen shows progress while the job runs. When a run
+stops, the chat's channel (the screen, Telegram, a scheduled job's notification) is told.
 """
 
 from __future__ import annotations
 
+import base64
 import json
 
 import frappe
@@ -28,6 +33,8 @@ FAILED = "Failed"
 NOT_DONE_TEXT = "This was not done: the person moved on without approving it."
 DECLINED_TEXT = "The person declined this change, so it was not made. Do not try it again unless they ask."
 REALTIME_EVENT = "techo_ai_chat_update"
+FILES_KEPT = 3  # files are sent to the model again only for the last few tool results that had them
+MAX_FILE_BYTES = 8 * 1024 * 1024
 
 
 def enqueue(chat_name: str, decision: str | None = None):
@@ -72,13 +79,16 @@ def run(chat_name: str, decision: str | None = None):
 		chat.reload()
 		fail(chat, "Something went wrong while working on this. The details are in the Error Log.")
 		frappe.log_error(title=f"Techo AI chat {chat_name}")
+	finally:
+		after_run(chat)
 
 
 def loop(chat, settings, tools: dict[str, registry.Tool]):
-	provider = providers.from_settings(settings)
-	system = prompt.system_prompt(settings, set(tools))
+	provider = providers.from_settings(settings, model=chat.get("model"))
+	system = prompt.system_prompt(settings, tools, chat)
 	schemas = [t.schema() for t in tools.values()]
 	max_steps = int(settings.max_steps or 20)
+	auto = makes_changes_without_asking(chat, settings)
 	for _ in range(max_steps):
 		reply = provider.complete(system, history(chat), schemas)
 		calls = reply.tool_calls
@@ -86,11 +96,8 @@ def loop(chat, settings, tools: dict[str, registry.Tool]):
 		if not calls:
 			set_status(chat, IDLE)
 			return
-		if settings.ask_before_changes:
-			now = [c for c in calls if not needs_approval(c, tools)]
-			later = [c for c in calls if needs_approval(c, tools)]
-		else:
-			now, later = calls, []
+		now = [c for c in calls if not needs_approval(c, tools, auto)]
+		later = [c for c in calls if needs_approval(c, tools, auto)]
 		execute_calls(chat, now, tools)
 		if later:
 			chat.pending_calls = json.dumps(later)
@@ -105,17 +112,25 @@ def loop(chat, settings, tools: dict[str, registry.Tool]):
 	set_status(chat, IDLE)
 
 
-def needs_approval(call: dict, tools: dict) -> bool:
+def makes_changes_without_asking(chat, settings) -> bool:
+	return bool(chat.get("auto_approve")) or not settings.ask_before_changes
+
+
+def needs_approval(call: dict, tools: dict, auto: bool = False) -> bool:
 	tool = tools.get(call["name"])
-	return bool(tool and tool.requires_confirmation)
+	if not tool:
+		return False
+	return tool.always_confirm or (tool.requires_confirmation and not auto)
 
 
 def execute_calls(chat, calls: list[dict], tools: dict[str, registry.Tool]):
 	"""Run each call in its own savepoint: a failed call is undone and reported to the model,
-	and the calls before it stay done."""
+	and the calls before it stay done. While a call runs, frappe.local.techo_ai_chat names the
+	chat, so records it changes can say so in their timeline."""
 	for call in calls:
 		tool = tools.get(call["name"])
 		args = call.get("arguments") or {}
+		files: list[registry.FileForModel] = []
 		if not tool:
 			result, outcome = (
 				f"There is no tool called {call['name']}. Use one of the tools you were given.",
@@ -125,14 +140,25 @@ def execute_calls(chat, calls: list[dict], tools: dict[str, registry.Tool]):
 			result, outcome = "The arguments were not valid JSON. Send them again as a JSON object.", "Failed"
 		else:
 			frappe.db.savepoint("techo_ai_tool")
+			frappe.local.techo_ai_chat = chat.name
 			try:
-				result, outcome = registry.run_tool(tool, args), "Done"
+				out = registry.run_tool(tool, args)
+				result, files, outcome = out.text, out.files, "Done"
 			except Exception as e:
 				frappe.db.rollback(save_point="techo_ai_tool")
 				result, outcome = f"Failed: {error_text(e)}", "Failed"
 			finally:
+				frappe.local.techo_ai_chat = None
 				frappe.local.message_log = []
-		add_message(chat, "tool", result, tool_call_id=call["id"], tool_name=call["name"], outcome=outcome)
+		add_message(
+			chat,
+			"tool",
+			result,
+			tool_call_id=call["id"],
+			tool_name=call["name"],
+			outcome=outcome,
+			attachments=json.dumps([f.__dict__ for f in files]) if files else None,
+		)
 		save(chat)
 
 
@@ -150,7 +176,10 @@ def error_text(e: Exception) -> str:
 
 def history(chat) -> list[dict]:
 	out = []
-	for row in chat.messages:
+	rows = list(chat.messages)
+	with_files = [r.idx for r in rows if r.role == "tool" and r.get("attachments")]
+	recent_files = set(with_files[-FILES_KEPT:])
+	for row in rows:
 		if row.role == "user":
 			out.append({"role": "user", "content": row.content or ""})
 		elif row.role == "assistant":
@@ -159,15 +188,36 @@ def history(chat) -> list[dict]:
 				msg["tool_calls"] = json.loads(row.tool_calls)
 			out.append(msg)
 		elif row.role == "tool":
-			out.append(
-				{
-					"role": "tool",
-					"tool_call_id": row.tool_call_id,
-					"name": row.tool_name,
-					"content": row.content or "",
-				}
-			)
+			msg = {
+				"role": "tool",
+				"tool_call_id": row.tool_call_id,
+				"name": row.tool_name,
+				"content": row.content or "",
+			}
+			if row.get("attachments"):
+				if row.idx in recent_files:
+					msg["media"] = load_media(json.loads(row.attachments))
+				else:
+					msg["content"] += "\n(The file was shown earlier in this chat.)"
+			out.append(msg)
 	return close_open_calls(out)
+
+
+def load_media(files: list[dict]) -> list[dict]:
+	media = []
+	for f in files:
+		try:
+			doc = frappe.get_doc("File", {"file_url": f["file_url"]})
+			content = doc.get_content()
+		except Exception:
+			continue
+		if isinstance(content, str):
+			content = content.encode()
+		if content and len(content) <= MAX_FILE_BYTES:
+			media.append(
+				{"mime": f["mime"], "name": f.get("name"), "data": base64.b64encode(content).decode()}
+			)
+	return media
 
 
 def close_open_calls(messages: list[dict]) -> list[dict]:
@@ -229,3 +279,16 @@ def set_status(chat, status: str, error: str | None = None):
 
 def fail(chat, message: str):
 	set_status(chat, FAILED, message)
+
+
+def after_run(chat):
+	"""Tell the chat's channel the run stopped: Telegram gets the new messages and the approval
+	buttons; a scheduled job records its result and notifies its people."""
+	if chat.status == THINKING:
+		return
+	try:
+		from techo_ai import channels
+
+		channels.after_run(chat)
+	except Exception:
+		frappe.log_error(title=f"Techo AI: could not report chat {chat.name}")

@@ -166,15 +166,81 @@ def count_records(doctype: str, filters: str | None = None, group_by: str | None
 	return {"count": rows[0].count if rows else 0}
 
 
+NUMBER_TYPES = {"Currency", "Float", "Int", "Percent"}
+
+
 def _counted(doctype, filters, fields, **kwargs):
-	"""get_list with a count column. Newer Frappe 16 releases take {"COUNT": "*"}; older ones take
-	the SQL text."""
+	return _aggregated(doctype, filters, fields, [("COUNT", "*", "count")], **kwargs)
+
+
+def _aggregated(doctype, filters, fields, aggregates: list[tuple[str, str, str]], **kwargs):
+	"""get_list with aggregate columns, as (function, field, alias). Newer Frappe 16 releases take
+	{"SUM": "field"}; older ones take the SQL text."""
 	try:
 		return frappe.get_list(
-			doctype, filters=filters, fields=[*fields, {"COUNT": "*", "as": "count"}], **kwargs
+			doctype,
+			filters=filters,
+			fields=[*fields, *({fn: f, "as": alias} for fn, f, alias in aggregates)],
+			**kwargs,
 		)
 	except Exception:
-		return frappe.get_list(doctype, filters=filters, fields=[*fields, "count(name) as count"], **kwargs)
+		text = [f"{fn.lower()}({f}) as {alias}" for fn, f, alias in aggregates]
+		return frappe.get_list(doctype, filters=filters, fields=[*fields, *text], **kwargs)
+
+
+def _describe_total(doctype="", sum_fields=None, group_by=None, **_):
+	what = ", ".join(sum_fields or [])
+	return f"Added up {what} of {doctype}" + (f" by {group_by}" if group_by else "")
+
+
+@ai_tool(describe=_describe_total)
+def total_records(
+	doctype: str,
+	sum_fields: list[str],
+	filters: str | None = None,
+	group_by: str | None = None,
+	order_by: str | None = None,
+	limit: int = 20,
+) -> dict | list[dict]:
+	"""Add up number fields (amounts, quantities) of the records of a DocType the person can see,
+	in total or per group. Each row also has the number of records. Examples: grand_total of
+	submitted Sales Orders; outstanding_amount of unpaid Sales Invoices per customer, highest first.
+
+	Args:
+		doctype: The exact DocType name, for example "Sales Invoice".
+		sum_fields: Number fields to add up, for example ["grand_total", "outstanding_amount"].
+		filters: Optional JSON object of field conditions, the same as in search_records. Remember
+			{"docstatus": 1} to count only submitted documents.
+		group_by: Optional field to total by, for example "customer" or "status".
+		order_by: Optional, for example "total_grand_total desc". Totals are named total_<field>.
+		limit: How many groups at most (up to 100).
+	"""
+	_require_read(doctype)
+	meta = frappe.get_meta(doctype)
+	if not sum_fields:
+		raise ValueError("Give at least one number field to add up.")
+	for f in sum_fields:
+		df = meta.get_field(f)
+		if not df or df.fieldtype not in NUMBER_TYPES:
+			raise ValueError(
+				f"{f} is not a number field of {doctype}. Use describe_doctype to see its fields."
+			)
+	aggregates = [("SUM", f, f"total_{f}") for f in sum_fields] + [("COUNT", "*", "count")]
+	flt = _filters(filters)
+	if not group_by:
+		rows = _aggregated(doctype, flt, [], aggregates)
+		return dict(rows[0]) if rows else {}
+	if group_by != "name" and not meta.has_field(group_by):
+		raise ValueError(f"{doctype} has no field called {group_by}.")
+	return _aggregated(
+		doctype,
+		flt,
+		[group_by],
+		aggregates,
+		group_by=group_by,
+		order_by=order_by or f"total_{sum_fields[0]} desc",
+		limit=max(1, min(int(limit or 20), MAX_ROWS)),
+	)
 
 
 @ai_tool(describe=lambda doctype="", name="", **_: f"Opened {doctype} {name}")

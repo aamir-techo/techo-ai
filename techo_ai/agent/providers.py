@@ -4,7 +4,8 @@ The chat is kept in one neutral shape, and each provider class turns it into its
 
 	{"role": "user", "content": "Make 5 tasks ..."}
 	{"role": "assistant", "content": "text or empty", "tool_calls": [{"id": "c1", "name": "create_task", "arguments": {...}}]}
-	{"role": "tool", "tool_call_id": "c1", "name": "create_task", "content": "result text"}
+	{"role": "tool", "tool_call_id": "c1", "name": "create_task", "content": "result text",
+	 "media": [{"mime": "image/png", "data": "<base64>", "name": "bill.png"}]}   # media is optional
 
 Two kinds of provider cover what Techo AI needs:
 - OpenAICompatible: OpenAI's Chat Completions format, which Google Gemini, Groq, OpenRouter,
@@ -124,7 +125,27 @@ class OpenAICompatible(Provider):
 	@staticmethod
 	def to_api(system: str, messages: list[dict]) -> list[dict]:
 		out: list[dict] = [{"role": "system", "content": system}]
+		media: list[dict] = []
+
+		def flush():
+			# Chat Completions tool results are text only: files from tools follow as one user
+			# message, after all the results of that turn
+			if media:
+				parts: list[dict] = [{"type": "text", "text": "Files from the tool results above:"}]
+				for f in media:
+					url = f"data:{f['mime']};base64,{f['data']}"
+					if f["mime"].startswith("image/"):
+						parts.append({"type": "image_url", "image_url": {"url": url}})
+					else:
+						parts.append(
+							{"type": "file", "file": {"filename": f.get("name") or "file", "file_data": url}}
+						)
+				out.append({"role": "user", "content": parts})
+				media.clear()
+
 		for m in messages:
+			if m["role"] != "tool":
+				flush()
 			if m["role"] == "user":
 				out.append({"role": "user", "content": m.get("content") or ""})
 			elif m["role"] == "assistant":
@@ -149,6 +170,8 @@ class OpenAICompatible(Provider):
 				out.append(
 					{"role": "tool", "tool_call_id": m["tool_call_id"], "content": m.get("content") or ""}
 				)
+				media.extend(m.get("media") or [])
+		flush()
 		return out
 
 	@staticmethod
@@ -231,16 +254,18 @@ class Anthropic(Provider):
 				if blocks:
 					add("assistant", blocks)
 			elif m["role"] == "tool":
-				add(
-					"user",
-					[
-						{
-							"type": "tool_result",
-							"tool_use_id": m["tool_call_id"],
-							"content": m.get("content") or "",
-						}
-					],
-				)
+				content: str | list = m.get("content") or ""
+				if m.get("media"):
+					content = [{"type": "text", "text": content or "(file)"}]
+					for f in m["media"]:
+						kind = "image" if f["mime"].startswith("image/") else "document"
+						content.append(
+							{
+								"type": kind,
+								"source": {"type": "base64", "media_type": f["mime"], "data": f["data"]},
+							}
+						)
+				add("user", [{"type": "tool_result", "tool_use_id": m["tool_call_id"], "content": content}])
 		return out
 
 	@staticmethod
@@ -288,12 +313,14 @@ def _text_of(content) -> str:
 PROVIDERS = {"OpenAI compatible": OpenAICompatible, "Anthropic": Anthropic}
 
 
-def from_settings(settings) -> Provider:
+def from_settings(settings, model: str | None = None) -> Provider:
+	"""model overrides the settings' model (a scheduled job can use a cheaper one)."""
 	cls = PROVIDERS.get(settings.provider) or OpenAICompatible
-	if not settings.model:
+	model = (model or settings.model or "").strip()
+	if not model:
 		raise ProviderError("Set the model name in AI Assistant Settings.")
 	return cls(
-		model=settings.model,
+		model=model,
 		api_key=settings.get_password("api_key", raise_exception=False) if settings.api_key else None,
 		base_url=settings.base_url,
 		timeout=int(settings.timeout or 90),

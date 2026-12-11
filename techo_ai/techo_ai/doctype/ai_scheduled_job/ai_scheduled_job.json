@@ -1,0 +1,191 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-12-12 03:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "title",
+  "enabled",
+  "instructions",
+  "timing_section",
+  "frequency",
+  "at_time",
+  "weekday",
+  "day_of_month",
+  "cron",
+  "cb_timing",
+  "next_run",
+  "last_run",
+  "last_chat",
+  "last_result",
+  "who_section",
+  "run_as",
+  "changes",
+  "cb_who",
+  "notify_every_run",
+  "model"
+ ],
+ "fields": [
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Title",
+   "reqd": 1
+  },
+  {
+   "default": "1",
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Enabled"
+  },
+  {
+   "description": "Written like a message to the assistant, for example: \"Find Sales Invoices more than 30 days overdue. For each customer, draft one reminder email listing their invoices.\"",
+   "fieldname": "instructions",
+   "fieldtype": "Small Text",
+   "label": "What to do",
+   "reqd": 1
+  },
+  {
+   "fieldname": "timing_section",
+   "fieldtype": "Section Break",
+   "label": "When"
+  },
+  {
+   "default": "Every day",
+   "fieldname": "frequency",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "How often",
+   "options": "Every day\nEvery weekday\nEvery week\nEvery month\nEvery hour\nCustom",
+   "reqd": 1
+  },
+  {
+   "default": "09:00:00",
+   "depends_on": "eval:doc.frequency!='Custom'",
+   "description": "Site time. For Every hour, only the minutes count.",
+   "fieldname": "at_time",
+   "fieldtype": "Time",
+   "label": "At"
+  },
+  {
+   "default": "Monday",
+   "depends_on": "eval:doc.frequency=='Every week'",
+   "fieldname": "weekday",
+   "fieldtype": "Select",
+   "label": "On",
+   "options": "Monday\nTuesday\nWednesday\nThursday\nFriday\nSaturday\nSunday"
+  },
+  {
+   "default": "1",
+   "depends_on": "eval:doc.frequency=='Every month'",
+   "description": "1 to 28.",
+   "fieldname": "day_of_month",
+   "fieldtype": "Int",
+   "label": "Day of the month"
+  },
+  {
+   "depends_on": "eval:doc.frequency=='Custom'",
+   "description": "For example 30 8 * * 1-6 (08:30, Monday to Saturday).",
+   "fieldname": "cron",
+   "fieldtype": "Data",
+   "label": "Cron line",
+   "mandatory_depends_on": "eval:doc.frequency=='Custom'"
+  },
+  {
+   "fieldname": "cb_timing",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "next_run",
+   "fieldtype": "Datetime",
+   "in_list_view": 1,
+   "label": "Next run",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_run",
+   "fieldtype": "Datetime",
+   "label": "Last run",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_chat",
+   "fieldtype": "Link",
+   "label": "Last run's chat",
+   "options": "AI Chat",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_result",
+   "fieldtype": "Small Text",
+   "label": "Last result",
+   "read_only": 1
+  },
+  {
+   "fieldname": "who_section",
+   "fieldtype": "Section Break",
+   "label": "Who and how"
+  },
+  {
+   "description": "The job works with this person's permissions, and they approve its changes (on the bell or on WhatsApp).",
+   "fieldname": "run_as",
+   "fieldtype": "Link",
+   "label": "Run as",
+   "options": "User",
+   "reqd": 1
+  },
+  {
+   "default": "Wait for approval",
+   "description": "Make changes without asking suits jobs you have watched work well, for example making draft purchase invoices from emailed bills. Emails always wait for approval.",
+   "fieldname": "changes",
+   "fieldtype": "Select",
+   "label": "Changes",
+   "options": "Wait for approval\nMake changes without asking",
+   "reqd": 1
+  },
+  {
+   "fieldname": "cb_who",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Otherwise the person hears only when a run needs them or fails.",
+   "fieldname": "notify_every_run",
+   "fieldtype": "Check",
+   "label": "Send a report after every run"
+  },
+  {
+   "description": "Optional: a cheaper model for a job that already has a procedure, for example a Flash or Haiku model. Empty uses the settings' model.",
+   "fieldname": "model",
+   "fieldtype": "Data",
+   "label": "Model for this job"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-12 03:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Techo AI",
+ "name": "AI Scheduled Job",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "show_title_field_in_link": 1,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "title",
+ "track_changes": 1
+}

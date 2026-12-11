@@ -14,9 +14,29 @@
   "test_connection",
   "timeout",
   "max_steps",
+  "identity_section",
+  "assistant_name",
+  "personality",
+  "cb_identity",
+  "email_signature",
   "behaviour_section",
   "ask_before_changes",
-  "site_notes"
+  "allow_submit",
+  "cb_behaviour",
+  "site_notes",
+  "whatsapp_section",
+  "whatsapp_enabled",
+  "whatsapp_help",
+  "whatsapp_phone_number_id",
+  "whatsapp_business_number",
+  "whatsapp_access_token",
+  "whatsapp_app_secret",
+  "cb_whatsapp",
+  "whatsapp_check",
+  "whatsapp_verify_token",
+  "whatsapp_api_version",
+  "whatsapp_template",
+  "whatsapp_template_language"
  ],
  "fields": [
   {
@@ -48,7 +68,7 @@
    "mandatory_depends_on": "eval:doc.enabled && doc.provider=='OpenAI compatible'"
   },
   {
-   "description": "Exactly as the provider names it, for example openai/gpt-oss-120b on Groq, a Gemini Flash model on Gemini, or claude-sonnet-5-5 on Anthropic. Pick a model that supports tool calling.",
+   "description": "Exactly as the provider names it, for example openai/gpt-oss-120b on Groq, a Gemini Flash model on Gemini, or claude-sonnet-5-5 on Anthropic. Pick a model that supports tool calling; to read photos and scanned bills it must also read images.",
    "fieldname": "model",
    "fieldtype": "Data",
    "label": "Model name",
@@ -86,28 +106,153 @@
    "non_negative": 1
   },
   {
+   "fieldname": "identity_section",
+   "fieldtype": "Section Break",
+   "label": "Identity"
+  },
+  {
+   "default": "Assistant",
+   "description": "What the assistant calls itself, in chats and in emails. It always says it is an AI.",
+   "fieldname": "assistant_name",
+   "fieldtype": "Data",
+   "label": "Assistant's name"
+  },
+  {
+   "description": "How it talks, in plain words. For example: \"Friendly and brief. Use the customer's first name. Never use emojis.\"",
+   "fieldname": "personality",
+   "fieldtype": "Small Text",
+   "label": "Personality"
+  },
+  {
+   "fieldname": "cb_identity",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Leave empty for: \"Sent by <name>, the AI assistant of <company>, on behalf of <person>.\"",
+   "fieldname": "email_signature",
+   "fieldtype": "Small Text",
+   "label": "Line added to every email"
+  },
+  {
    "fieldname": "behaviour_section",
    "fieldtype": "Section Break",
    "label": "How it works"
   },
   {
    "default": "1",
-   "description": "Leave this on. The assistant then shows every change it wants to make and waits for Approve. Looking things up never asks.",
+   "description": "Leave this on. The assistant then shows every change it wants to make and waits for Approve. Looking things up never asks, and emails always ask.",
    "fieldname": "ask_before_changes",
    "fieldtype": "Check",
    "label": "Ask before changing anything"
   },
   {
-   "description": "Plain words the assistant reads before every chat, for example what your teams call things (\"QC means an Anant quality inspection\") or which project to use when none is named.",
+   "default": "0",
+   "description": "Lets the assistant submit drafts (invoices, payments, journal entries), always after approval and only where the person may submit. Off by default: drafts are safer while you get to know it.",
+   "fieldname": "allow_submit",
+   "fieldtype": "Check",
+   "label": "Allow submitting documents"
+  },
+  {
+   "fieldname": "cb_behaviour",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Plain words the assistant reads before every chat, for example what your teams call things (\"QC means an Anant quality inspection\") or which project to use when none is named. Longer step-by-step instructions belong in AI Procedures.",
    "fieldname": "site_notes",
    "fieldtype": "Small Text",
    "label": "Notes about this site"
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "whatsapp_section",
+   "fieldtype": "Section Break",
+   "label": "WhatsApp"
+  },
+  {
+   "fieldname": "whatsapp_enabled",
+   "fieldtype": "Check",
+   "label": "Use WhatsApp"
+  },
+  {
+   "depends_on": "whatsapp_enabled",
+   "fieldname": "whatsapp_help",
+   "fieldtype": "HTML",
+   "label": "How to set up WhatsApp",
+   "options": "<p class='text-muted small'>Uses Meta's WhatsApp Cloud API. In Meta for Developers: create an app with the WhatsApp product, add your business number, and make a permanent access token (a System User token). Fill in the fields here, save, and click <b>Check WhatsApp</b>: it shows the webhook address and verify token to enter in Meta under WhatsApp &gt; Configuration, where you also subscribe to the <b>messages</b> field. Each person then links their number from AI Assistant &gt; Connect WhatsApp.</p>"
+  },
+  {
+   "depends_on": "whatsapp_enabled",
+   "description": "From Meta: WhatsApp > API Setup.",
+   "fieldname": "whatsapp_phone_number_id",
+   "fieldtype": "Data",
+   "label": "Phone number ID"
+  },
+  {
+   "depends_on": "whatsapp_enabled",
+   "description": "The number people message, with country code, for example +91 98xxxxxx10. Filled in by Check WhatsApp.",
+   "fieldname": "whatsapp_business_number",
+   "fieldtype": "Data",
+   "label": "Business number"
+  },
+  {
+   "depends_on": "whatsapp_enabled",
+   "fieldname": "whatsapp_access_token",
+   "fieldtype": "Password",
+   "label": "Access token",
+   "length": 1024
+  },
+  {
+   "depends_on": "whatsapp_enabled",
+   "description": "From Meta: App settings > Basic. Every message from Meta is checked with it.",
+   "fieldname": "whatsapp_app_secret",
+   "fieldtype": "Password",
+   "label": "App secret",
+   "length": 256
+  },
+  {
+   "fieldname": "cb_whatsapp",
+   "fieldtype": "Column Break"
+  },
+  {
+   "depends_on": "whatsapp_enabled",
+   "fieldname": "whatsapp_check",
+   "fieldtype": "Button",
+   "label": "Check WhatsApp"
+  },
+  {
+   "depends_on": "whatsapp_enabled",
+   "description": "Made by Check WhatsApp. Enter it in Meta with the webhook address.",
+   "fieldname": "whatsapp_verify_token",
+   "fieldtype": "Data",
+   "label": "Verify token",
+   "read_only": 1
+  },
+  {
+   "default": "v26.0",
+   "depends_on": "whatsapp_enabled",
+   "fieldname": "whatsapp_api_version",
+   "fieldtype": "Data",
+   "label": "Graph API version"
+  },
+  {
+   "depends_on": "whatsapp_enabled",
+   "description": "WhatsApp lets a business send free text only within 24 hours of the person's last message. For later updates (scheduled jobs), make a Utility template in Meta whose body is one variable, {{1}}, and put its name here.",
+   "fieldname": "whatsapp_template",
+   "fieldtype": "Data",
+   "label": "Message template for updates"
+  },
+  {
+   "default": "en",
+   "depends_on": "whatsapp_enabled",
+   "fieldname": "whatsapp_template_language",
+   "fieldtype": "Data",
+   "label": "Template language code"
   }
  ],
  "index_web_pages_for_search": 0,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-12 02:00:00.000000",
+ "modified": "2026-12-12 03:00:00.000000",
  "modified_by": "Administrator",
  "module": "Techo AI",
  "name": "AI Assistant Settings",
@@ -115,11 +260,8 @@
  "permissions": [
   {
    "create": 1,
-   "email": 0,
-   "print": 0,
    "read": 1,
    "role": "System Manager",
-   "share": 0,
    "write": 1
   }
  ],
