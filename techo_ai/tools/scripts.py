@@ -13,7 +13,10 @@ from techo_ai.agent.registry import ai_tool
 
 
 def _is_admin() -> bool:
-	return "System Manager" in frappe.get_roles()
+	"""Offered only to System Managers, and only when "Allow writing scripts" is on."""
+	return "System Manager" in frappe.get_roles() and bool(
+		frappe.db.get_single_value("AI Assistant Settings", "allow_scripts")
+	)
 
 
 def _describe_script(title="", script_type="", **_):

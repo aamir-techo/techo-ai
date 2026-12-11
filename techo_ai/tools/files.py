@@ -137,6 +137,9 @@ def attach_file(file: str, doctype: str, name: str) -> dict:
 		doctype: The record's DocType.
 		name: The record ID.
 	"""
+	from techo_ai.tools.records import _check_allowed
+
+	_check_allowed(doctype)
 	src = get_file(file)
 	target = frappe.get_doc(doctype, name)
 	target.check_permission("write")

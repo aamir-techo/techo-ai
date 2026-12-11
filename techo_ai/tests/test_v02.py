@@ -331,6 +331,9 @@ class TestLearningAndHelp(Base):
 	def test_scripts_are_saved_switched_off(self):
 		from techo_ai.tools.scripts import draft_server_script
 
+		frappe.db.set_single_value("AI Assistant Settings", "allow_scripts", 1)
+		self.addCleanup(frappe.db.set_single_value, "AI Assistant Settings", "allow_scripts", 0)
+
 		title = f"Retainers {frappe.generate_hash(length=5)}"
 		draft_server_script(
 			title,

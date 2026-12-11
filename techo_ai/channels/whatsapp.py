@@ -33,6 +33,7 @@ from techo_ai.agent import registry, runner
 
 GRAPH = "https://graph.facebook.com"
 LINK_CODE_TTL = 15 * 60
+LINK_TRIES = 5  # wrong codes a number may send in an hour, so codes cannot be guessed
 WINDOW_HOURS = 23.5
 BODY_LIMIT = 4000
 BUTTON_BODY_LIMIT = 1000
@@ -205,8 +206,13 @@ def handle_button(phone: str, link, button: str):
 
 
 def link_number(phone: str, code: str, profile_name: str | None):
+	tries_key = f"techo_ai:wa_link_tries:{phone}"
+	tries = int(frappe.cache.get_value(tries_key) or 0)
+	if tries >= LINK_TRIES:
+		return send_text(phone, _("Too many wrong codes. Try again in an hour."))
 	user = frappe.cache.get_value(f"techo_ai:wa_link:{code.upper()}")
 	if not user:
+		frappe.cache.set_value(tries_key, tries + 1, expires_in_sec=3600)
 		return send_text(
 			phone,
 			_(

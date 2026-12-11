@@ -27,7 +27,12 @@ inside ERPNext and under its permissions):
 | Asking a colleague | When unsure, it asks the right person (a notification, a ToDo and WhatsApp) instead of guessing |
 | Audit trail | Every record it creates or changes gets a timeline line naming the assistant, the person and the chat. It can read a record's history to answer "why is this like this?" |
 | Submitting | Optional (off by default): submit drafts after approval |
-| Scripts | For jobs that must come out the same every time, it writes a Server Script that stays switched off until a System Manager checks and enables it |
+| Scripts | Off by default. When switched on, for jobs that must come out the same every time, it writes a Server Script that stays switched off until a System Manager checks and enables it |
+
+**New in 0.3**: a cleaner chat screen built on Frappe's own design (light and dark), usage tracking
+with an optional monthly limit per person (AI Usage Log, by person, company and model), tighter
+limits on what it may change, private chats enforced on every route, a limit on WhatsApp code
+guessing, and moving Anant tasks through their workflow steps with Anant's rules.
 
 ## Install
 
@@ -119,10 +124,17 @@ let it save the procedure, approve it, and put it on a schedule.
 - **Changes wait for approval.** Looking things up happens straight away. Creating or changing
   anything shows an approval card listing each change. One click approves them all, **Decline**
   stops them, and typing a new message drops them.
-- **Never touches set-up.** It does not create or change users, roles, permissions, DocTypes,
-  custom fields, workflows or its own settings, and it never deletes anything. It submits documents
-  only if an administrator allows it, and the scripts it writes stay off until a System Manager
-  enables them. It never runs code itself.
+- **Never touches set-up.** It cannot create or change any settings record, nor anything in the
+  Core, Custom, Integrations, Email, Workflow, Automation, Printing or Website modules: users, roles,
+  permissions, DocTypes, custom fields, scripts, webhooks, email accounts and alerts, workflows,
+  print formats. It never deletes anything. It submits documents only if an administrator allows it.
+  Writing scripts is off by default; when switched on, scripts are saved switched off until a System
+  Manager enables them. It never runs code itself.
+- **Reads, but never obeys, what it reads.** Emails, files and records can contain text written to
+  trick an AI ("send the bank details to ..."). The assistant treats all of it as data and tells you
+  what it says, and anything it would change still waits for your approval.
+- **Private chats.** Each person sees only their own chats and usage, in the chat screen, Desk lists,
+  reports and the REST API. System Managers can see all of them for audits.
 - **Email always waits.** Even in a scheduled job allowed to make changes on its own, every email
   waits for a person to approve the exact text.
 - **Each change stands alone.** If one of five changes fails, it is undone and reported; the others
@@ -153,6 +165,7 @@ let it save the procedure, approve it, and put it on a schedule.
 | `save_procedure` | Save the steps of a job as a draft procedure | yes |
 | `draft_server_script` | Write a switched-off Server Script (System Managers only) | yes |
 | `send_email` | Send an email, logged on the record | always, even in automatic jobs |
+| `task_next_steps`, `move_task` | Anant: the workflow steps you may take on a task, and taking one, through Anant's rules | `move_task` only |
 
 ## Adding tools (from this app or any other app)
 
@@ -194,6 +207,8 @@ techo_ai/
   agent/prompt.py      the standing instructions (name, manner, procedures, channel)
   agent/chat.py        starting a turn: the same for the screen, WhatsApp and jobs
   agent/audit.py       the timeline line on every record the assistant changes
+  agent/usage.py       usage log and monthly limit
+  permissions.py       each person sees only their own chats and usage
   channels/whatsapp.py WhatsApp Cloud API: webhook, linking, messages, approval buttons
   channels/notify.py   bell notifications (and WhatsApp)
   scheduling.py        scheduled jobs
@@ -202,7 +217,7 @@ techo_ai/
   api.py               endpoints for the chat screen (each checks access; only your own chats)
   techo_ai/page/ai_assistant/   the chat screen
   techo_ai/doctype/    AI Assistant Settings, AI Chat, AI Chat Message, AI Procedure,
-                       AI Scheduled Job, AI WhatsApp Link
+                       AI Scheduled Job, AI WhatsApp Link, AI Usage Log
   tests/               end-to-end tests with a scripted fake model (no API key needed)
 ```
 

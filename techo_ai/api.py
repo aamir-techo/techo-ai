@@ -50,6 +50,7 @@ def bootinfo() -> dict:
 		"enabled": enabled,
 		"is_admin": "System Manager" in frappe.get_roles(),
 		"anant": "anant" in frappe.get_installed_apps(),
+		"assistant_name": frappe.db.get_single_value("AI Assistant Settings", "assistant_name") or None,
 		"whatsapp": whatsapp.enabled(),
 		"whatsapp_linked": frappe.db.get_value("AI WhatsApp Link", {"user": frappe.session.user}, "phone"),
 	}

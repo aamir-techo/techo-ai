@@ -1,213 +1,684 @@
+/* AI Assistant. Only Frappe's own design tokens (Espresso surfaces, ink and outlines), with the
+   older Desk variables as fallbacks, so the screen follows the desk theme in light and dark. */
+
+.techo-ai-page .page-body,
+.techo-ai-page .layout-main-section {
+	padding: 0 !important;
+}
 .techo-ai {
+	--tai-ink: var(--ink-gray-8, var(--text-color));
+	--tai-ink-strong: var(--ink-gray-9, var(--heading-color, var(--text-color)));
+	--tai-muted: var(--ink-gray-5, var(--text-muted));
+	--tai-soft: var(--ink-gray-6, var(--text-muted));
+	--tai-card: var(--surface-base, var(--fg-color));
+	--tai-subtle: var(--surface-gray-2, var(--subtle-fg));
+	--tai-hover: var(--surface-gray-1, var(--fg-hover-color));
+	--tai-line: var(--outline-gray-2, var(--border-color));
+	--tai-line-soft: var(--outline-gray-1, var(--border-color));
+	--tai-radius: 12px;
+	--tai-column: 760px;
 	display: flex;
-	gap: 16px;
-	height: calc(100vh - 150px);
-	min-height: 420px;
+	height: calc(100vh - var(--navbar-height, 0px) - 64px);
+	min-height: 480px;
+	color: var(--tai-ink);
+	font-size: var(--text-base, 14px);
 }
-.techo-ai-side {
-	width: 240px;
+.tai-muted {
+	color: var(--tai-muted);
+}
+
+/* Sidebar ---------------------------------------------------------------------------------------- */
+.tai-side {
+	width: 248px;
 	flex-shrink: 0;
-	border-right: 1px solid var(--border-color);
-	padding: 8px 12px 8px 4px;
-	overflow-y: auto;
-}
-.techo-ai-side-title {
-	font-weight: 600;
-	margin-bottom: 8px;
-	color: var(--text-muted);
-	font-size: var(--text-sm);
-}
-.techo-ai-chat {
-	padding: 8px;
-	border-radius: var(--border-radius);
-	cursor: pointer;
-	margin-bottom: 2px;
-}
-.techo-ai-chat:hover,
-.techo-ai-chat.active {
-	background: var(--fg-hover-color);
-}
-.techo-ai-chat-meta {
-	font-size: var(--text-xs);
-	color: var(--text-muted);
-	margin-top: 2px;
-}
-.techo-ai-main {
-	flex: 1;
 	display: flex;
 	flex-direction: column;
-	min-width: 0;
+	gap: 8px;
+	padding: 12px 10px;
+	border-right: 1px solid var(--tai-line-soft);
 }
-.techo-ai-messages {
+.tai-new {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	width: 100%;
+}
+.tai-search {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 0 8px;
+	height: 28px;
+	border-radius: 8px;
+	background: var(--tai-subtle);
+	color: var(--tai-muted);
+}
+.tai-search input {
+	border: 0;
+	outline: 0;
+	background: transparent;
+	width: 100%;
+	color: var(--tai-ink);
+	font-size: var(--text-sm, 13px);
+}
+.tai-list {
 	flex: 1;
 	overflow-y: auto;
-	padding: 4px 4px 12px;
+	margin: 0 -2px;
+	padding: 0 2px;
 }
-.techo-ai-msg {
+.tai-group {
+	font-size: var(--text-xs, 11px);
+	font-weight: 500;
+	color: var(--tai-muted);
+	padding: 12px 8px 4px;
+}
+.tai-item {
 	display: flex;
-	margin: 10px 0;
-}
-.techo-ai-msg.user {
-	justify-content: flex-end;
-}
-.techo-ai-bubble {
-	max-width: 80%;
-	padding: 10px 14px;
-	border-radius: 12px;
-	line-height: 1.5;
-	overflow-x: auto;
-}
-.techo-ai-msg.user .techo-ai-bubble {
-	background: var(--primary);
-	color: var(--white, #fff);
-}
-.techo-ai-msg.assistant .techo-ai-bubble {
-	background: var(--control-bg);
-}
-.techo-ai-bubble p:last-child {
-	margin-bottom: 0;
-}
-.techo-ai-step {
-	font-size: var(--text-sm);
-	color: var(--text-muted);
-	margin: 2px 0 2px 6px;
-}
-.techo-ai-step a {
-	color: inherit;
+	align-items: center;
+	gap: 6px;
+	height: 30px;
+	padding: 0 8px;
+	border-radius: 8px;
 	cursor: pointer;
+	font-size: var(--text-sm, 13px);
+	color: var(--tai-soft);
 }
-.techo-ai-step.changes.done {
-	color: var(--green-600, #2f9d58);
+.tai-item:hover {
+	background: var(--tai-hover);
+	color: var(--tai-ink);
 }
-.techo-ai-step.failed {
-	color: var(--red-600, #e03636);
+.tai-item.active {
+	background: var(--tai-subtle);
+	color: var(--tai-ink-strong);
+	font-weight: 500;
 }
-.techo-ai-step-detail,
-.techo-ai-args {
-	font-size: var(--text-xs);
-	white-space: pre-wrap;
-	max-height: 200px;
-	overflow-y: auto;
-	margin: 4px 0;
+.tai-item-icon {
+	display: flex;
+	color: var(--tai-muted);
 }
-.techo-ai-thinking {
-	color: var(--text-muted);
-	margin: 10px 4px;
+.tai-item-title {
+	flex: 1;
+	min-width: 0;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
-.techo-ai-dot {
-	display: inline-block;
+.tai-dot {
 	width: 6px;
 	height: 6px;
 	border-radius: 50%;
-	background: var(--text-muted);
-	margin-right: 2px;
-	animation: techo-ai-blink 1.2s infinite;
+	flex-shrink: 0;
 }
-.techo-ai-dot:nth-child(2) {
-	animation-delay: 0.2s;
+.tai-dot.blue {
+	background: var(--ink-blue-5, var(--blue-500));
+	animation: tai-pulse 1.4s ease-in-out infinite;
 }
-.techo-ai-dot:nth-child(3) {
-	animation-delay: 0.4s;
+.tai-dot.orange {
+	background: var(--ink-amber-5, var(--orange-500));
 }
-@keyframes techo-ai-blink {
-	0%,
-	80%,
-	100% {
-		opacity: 0.2;
-	}
-	40% {
-		opacity: 1;
-	}
+.tai-dot.red {
+	background: var(--ink-red-5, var(--red-500));
 }
-.techo-ai-error {
-	border: 1px solid var(--red-200, #f5c2c2);
-	background: var(--red-50, #fff5f5);
-	border-radius: var(--border-radius);
-	padding: 10px;
-	margin: 10px 0;
+.tai-item-delete {
+	display: none;
+	border: 0;
+	background: transparent;
+	padding: 2px;
+	color: var(--tai-muted);
+	border-radius: 6px;
 }
-.techo-ai-error button {
-	margin-top: 8px;
-}
-.techo-ai-approval-card {
-	border: 1px solid var(--orange-300, #f8c58c);
-	background: var(--orange-50, #fff8ee);
-	border-radius: var(--border-radius-md, 8px);
-	padding: 12px 14px;
-	margin-bottom: 10px;
-}
-.techo-ai-approval-title {
-	font-weight: 600;
-	margin-bottom: 6px;
-}
-.techo-ai-approval-card ol {
-	padding-left: 20px;
-	margin-bottom: 10px;
-}
-.techo-ai-approval-card li {
-	margin-bottom: 6px;
-}
-.techo-ai-approval-actions {
+.tai-item:hover .tai-item-delete {
 	display: flex;
-	gap: 8px;
-	align-items: center;
-	flex-wrap: wrap;
 }
-.techo-ai-composer {
-	display: flex;
-	gap: 8px;
-	align-items: flex-end;
-	border-top: 1px solid var(--border-color);
-	padding-top: 10px;
+.tai-item-delete:hover {
+	color: var(--ink-red-6, var(--red-600));
 }
-.techo-ai-input {
-	resize: vertical;
+.tai-list-empty {
+	color: var(--tai-muted);
+	font-size: var(--text-sm, 13px);
+	padding: 12px 8px;
 }
-.techo-ai-empty {
-	max-width: 640px;
-	margin: 40px auto;
-	text-align: center;
-}
-.techo-ai-examples {
+
+/* Conversation ----------------------------------------------------------------------------------- */
+.tai-main {
+	flex: 1;
+	min-width: 0;
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
-	margin-top: 14px;
 }
-.techo-ai-examples .btn {
-	white-space: normal;
-	text-align: left;
+.tai-scroll {
+	flex: 1;
+	overflow-y: auto;
 }
-@media (max-width: 768px) {
-	.techo-ai-side {
-		display: none;
-	}
+.tai-thread {
+	max-width: var(--tai-column);
+	margin: 0 auto;
+	padding: 28px 24px 12px;
 }
-.techo-ai-files {
+.tai-msg {
+	display: flex;
+	gap: 12px;
+	margin-bottom: 22px;
+}
+.tai-user {
+	justify-content: flex-end;
+}
+.tai-bubble {
+	max-width: 78%;
+	background: var(--tai-subtle);
+	color: var(--tai-ink-strong);
+	padding: 9px 14px;
+	border-radius: 18px 18px 6px 18px;
+	line-height: 1.55;
+	overflow-wrap: anywhere;
+}
+.tai-bubble-files {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 6px;
+	margin-top: 8px;
+}
+.tai-avatar {
+	width: 28px;
+	height: 28px;
+	flex-shrink: 0;
+	border-radius: 50%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: var(--ink-gray-9, var(--gray-900));
+	color: var(--surface-base, #fff);
+}
+.tai-avatar .es-icon,
+.tai-avatar .icon {
+	stroke: currentColor;
+}
+.tai-bot-body {
+	flex: 1;
+	min-width: 0;
+	padding-top: 3px;
+}
+.tai-name {
+	font-size: var(--text-sm, 13px);
+	font-weight: 600;
+	color: var(--tai-ink-strong);
+	margin-bottom: 4px;
+}
+.tai-md {
+	line-height: 1.65;
+	overflow-wrap: anywhere;
+}
+.tai-md > *:last-child {
+	margin-bottom: 0;
+}
+.tai-md p {
+	margin-bottom: 0.6em;
+}
+.tai-md ul,
+.tai-md ol {
+	padding-left: 20px;
+	margin-bottom: 0.6em;
+}
+.tai-md code {
+	background: var(--tai-subtle);
+	color: var(--tai-ink-strong);
+	padding: 1px 5px;
+	border-radius: 5px;
+	font-size: 0.9em;
+}
+.tai-md + .tai-md,
+.tai-steps + .tai-md,
+.tai-md + .tai-steps {
+	margin-top: 10px;
+}
+.tai-table {
+	overflow-x: auto;
+	margin: 8px 0 10px;
+	border: 1px solid var(--tai-line-soft);
+	border-radius: 10px;
+}
+.tai-table table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: var(--text-sm, 13px);
+	margin: 0;
+}
+.tai-table th {
+	text-align: left;
+	font-weight: 500;
+	color: var(--tai-muted);
+	background: var(--tai-hover);
+}
+.tai-table th,
+.tai-table td {
+	padding: 7px 12px;
+	border-bottom: 1px solid var(--tai-line-soft);
+}
+.tai-table tr:last-child td {
+	border-bottom: 0;
+}
+
+/* Steps */
+.tai-steps {
+	border-radius: 10px;
+}
+.tai-steps-toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	border: 0;
+	background: transparent;
+	padding: 3px 8px 3px 4px;
+	margin-left: -4px;
+	border-radius: 8px;
+	color: var(--tai-muted);
+	font-size: var(--text-sm, 13px);
+}
+.tai-steps-toggle:hover {
+	background: var(--tai-hover);
+	color: var(--tai-ink);
+}
+.tai-steps.has-failed .tai-steps-toggle {
+	color: var(--ink-red-6, var(--red-600));
+}
+.tai-chevron {
+	display: flex;
+	transition: transform 0.15s ease;
+}
+.tai-steps.open .tai-chevron {
+	transform: rotate(180deg);
+}
+.tai-steps-list {
+	display: none;
+	margin: 4px 0 2px 6px;
+	padding-left: 12px;
+	border-left: 1px solid var(--tai-line);
+}
+.tai-steps.open .tai-steps-list {
+	display: block;
+}
+.tai-step-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 3px 0;
+	cursor: pointer;
+	color: var(--tai-soft);
+	font-size: var(--text-sm, 13px);
+}
+.tai-step.change.done .tai-step-row {
+	color: var(--ink-green-6, var(--green-600));
+}
+.tai-step.failed .tai-step-row {
+	color: var(--ink-red-6, var(--red-600));
+}
+.tai-step.declined .tai-step-row {
+	color: var(--tai-muted);
+	text-decoration: line-through;
+}
+.tai-step-detail,
+.tai-change-args {
+	display: none;
+	white-space: pre-wrap;
+	font-size: var(--text-xs, 11px);
+	color: var(--tai-soft);
+	background: var(--tai-hover);
+	border-radius: 8px;
+	padding: 8px 10px;
+	margin: 4px 0 6px;
+	max-height: 220px;
+	overflow-y: auto;
+}
+
+/* Thinking, errors */
+.tai-thinking {
+	display: inline-block;
+	color: var(--tai-muted);
+	background: linear-gradient(90deg, var(--tai-muted) 0%, var(--tai-ink-strong) 50%, var(--tai-muted) 100%);
+	background-size: 200% 100%;
+	-webkit-background-clip: text;
+	background-clip: text;
+	-webkit-text-fill-color: transparent;
+	animation: tai-shimmer 1.6s linear infinite;
+}
+@keyframes tai-shimmer {
+	from {
+		background-position: 200% 0;
+	}
+	to {
+		background-position: -200% 0;
+	}
+}
+@keyframes tai-pulse {
+	50% {
+		opacity: 0.35;
+	}
+}
+.tai-error {
+	display: flex;
+	gap: 10px;
+	align-items: flex-start;
+	padding: 12px 14px;
+	margin: 0 0 20px 40px;
+	border: 1px solid var(--outline-red-2, var(--red-200));
+	background: var(--surface-red-1, var(--red-50));
+	color: var(--ink-red-7, var(--red-700));
+	border-radius: var(--tai-radius);
+	font-size: var(--text-sm, 13px);
+}
+.tai-error .btn {
+	margin-top: 8px;
+	display: inline-flex;
+	gap: 4px;
+	align-items: center;
+}
+
+/* Empty state */
+.tai-empty {
+	text-align: center;
+	padding: 9vh 0 24px;
+}
+.tai-empty .tai-avatar {
+	width: 44px;
+	height: 44px;
+	margin: 0 auto 16px;
+}
+.tai-empty .tai-avatar svg {
+	width: 22px;
+	height: 22px;
+}
+.tai-empty h3 {
+	font-size: var(--text-2xl, 22px);
+	font-weight: 600;
+	color: var(--tai-ink-strong);
+	letter-spacing: -0.01em;
 	margin-bottom: 6px;
 }
-.techo-ai-file {
-	background: var(--control-bg);
-	border-radius: 10px;
-	padding: 2px 10px;
-	font-size: var(--text-sm);
+.tai-empty > p {
+	max-width: 460px;
+	margin: 0 auto;
+	line-height: 1.55;
 }
-.techo-ai-file a {
+.tai-suggestions {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 10px;
+	margin-top: 28px;
+	text-align: left;
+}
+.tai-suggestion {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 14px 16px;
+	border: 1px solid var(--tai-line-soft);
+	background: var(--tai-card);
+	border-radius: var(--tai-radius);
+	transition: border-color 0.15s ease, box-shadow 0.15s ease;
+	text-align: left;
+}
+.tai-suggestion:hover {
+	border-color: var(--tai-line);
+	box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.06));
+}
+.tai-suggestion-icon {
+	display: flex;
+	color: var(--tai-muted);
+	margin-bottom: 4px;
+}
+.tai-suggestion-title {
+	font-weight: 600;
+	color: var(--tai-ink-strong);
+	font-size: var(--text-sm, 13px);
+}
+.tai-suggestion-text {
+	color: var(--tai-muted);
+	font-size: var(--text-sm, 13px);
+	line-height: 1.45;
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
+
+/* Dock: review card and composer ---------------------------------------------------------------- */
+.tai-dock {
+	max-width: var(--tai-column);
+	width: 100%;
+	margin: 0 auto;
+	padding: 0 24px 18px;
+}
+.tai-review-card {
+	border: 1px solid var(--tai-line);
+	background: var(--tai-card);
+	border-radius: 14px;
+	box-shadow: var(--shadow-md, 0 4px 16px rgba(0, 0, 0, 0.06));
+	margin-bottom: 10px;
+	overflow: hidden;
+}
+.tai-review-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 12px 16px 4px;
+	font-weight: 600;
+	color: var(--tai-ink-strong);
+}
+.tai-review-head .es-icon {
+	color: var(--ink-amber-5, var(--orange-500));
+}
+.tai-changes {
+	list-style: none;
+	padding: 4px 16px 8px;
+	margin: 0;
+	max-height: 38vh;
+	overflow-y: auto;
+}
+.tai-change {
+	display: flex;
+	gap: 10px;
+	padding: 8px 0;
+	border-bottom: 1px solid var(--tai-line-soft);
+}
+.tai-change:last-child {
+	border-bottom: 0;
+}
+.tai-change-n {
+	width: 20px;
+	height: 20px;
+	flex-shrink: 0;
+	border-radius: 50%;
+	background: var(--tai-subtle);
+	color: var(--tai-soft);
+	font-size: var(--text-xs, 11px);
+	font-weight: 600;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	margin-top: 1px;
+}
+.tai-change-body {
+	flex: 1;
+	min-width: 0;
+}
+.tai-change-title {
+	color: var(--tai-ink);
+	line-height: 1.5;
+}
+.tai-change-more {
+	font-size: var(--text-xs, 11px);
+	color: var(--tai-muted);
 	cursor: pointer;
-	margin-left: 4px;
-	color: var(--text-muted);
 }
-.techo-ai-attach {
-	align-self: flex-end;
+.tai-email {
+	margin: 8px 0 4px;
+	border: 1px solid var(--tai-line-soft);
+	border-radius: 10px;
+	padding: 10px 12px;
+	font-size: var(--text-sm, 13px);
+	background: var(--tai-hover);
 }
-.techo-ai-email-preview {
-	background: var(--fg-color, #fff);
-	border: 1px solid var(--border-color);
-	border-radius: var(--border-radius);
-	padding: 8px 12px;
-	margin: 6px 0;
-	font-size: var(--text-sm);
+.tai-email-head {
+	color: var(--tai-soft);
+	margin-bottom: 2px;
+}
+.tai-email-head span {
+	display: inline-block;
+	width: 56px;
+	color: var(--tai-muted);
+}
+.tai-email-body {
+	margin-top: 8px;
+	padding-top: 8px;
+	border-top: 1px solid var(--tai-line-soft);
+	color: var(--tai-ink);
+	line-height: 1.55;
+}
+.tai-review-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 10px 16px;
+	background: var(--tai-hover);
+	border-top: 1px solid var(--tai-line-soft);
+	font-size: var(--text-sm, 13px);
+}
+.tai-review-actions {
+	display: flex;
+	gap: 8px;
+	flex-shrink: 0;
+}
+
+.tai-composer {
+	border: 1px solid var(--tai-line);
+	background: var(--tai-card);
+	border-radius: 16px;
+	padding: 10px 10px 8px 14px;
+	box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.04));
+	transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.tai-composer:focus-within {
+	border-color: var(--outline-gray-4, var(--gray-500));
+	box-shadow: var(--shadow-md, 0 4px 16px rgba(0, 0, 0, 0.06));
+}
+.tai-composer.busy {
+	opacity: 0.85;
+}
+.tai-input {
+	width: 100%;
+	border: 0;
+	outline: 0;
+	resize: none;
+	background: transparent;
+	color: var(--tai-ink-strong);
+	line-height: 1.5;
+	padding: 2px 0;
+	max-height: 220px;
+}
+.tai-input::placeholder {
+	color: var(--tai-muted);
+}
+.tai-composer-bar {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 6px;
+}
+.tai-hint {
+	flex: 1;
+	font-size: var(--text-xs, 11px);
+	color: var(--tai-muted);
+}
+.tai-icon-btn {
+	background: transparent;
+	color: var(--tai-muted);
+	padding: 4px;
+	border-radius: 8px;
+	display: flex;
+}
+.tai-icon-btn:hover {
+	background: var(--tai-hover);
+	color: var(--tai-ink);
+}
+.tai-send {
+	width: 30px;
+	height: 30px;
+	padding: 0;
+	border-radius: 50%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+.tai-send .es-icon {
+	stroke: currentColor;
+}
+.tai-files {
+	display: none;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-bottom: 8px;
+}
+.tai-files:not(:empty) {
+	display: flex;
+}
+.tai-file-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	background: var(--tai-subtle);
+	color: var(--tai-ink);
+	border-radius: 8px;
+	padding: 3px 8px;
+	font-size: var(--text-xs, 12px);
+	max-width: 260px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.tai-bubble .tai-file-chip {
+	background: var(--tai-card);
+}
+.tai-file-chip button {
+	border: 0;
+	background: transparent;
+	padding: 0;
+	display: flex;
+	color: var(--tai-muted);
+}
+
+/* WhatsApp dialog */
+.tai-wa-code {
+	font-size: 26px;
+	font-weight: 600;
+	letter-spacing: 0.08em;
+	text-align: center;
+	padding: 16px;
+	margin: 12px 0;
+	border-radius: var(--tai-radius);
+	background: var(--surface-gray-2, var(--subtle-fg));
+	color: var(--ink-gray-9, var(--text-color));
+}
+
+@media (max-width: 860px) {
+	.tai-side {
+		display: none;
+	}
+	.tai-suggestions {
+		grid-template-columns: 1fr;
+	}
+	.tai-thread,
+	.tai-dock {
+		padding-left: 14px;
+		padding-right: 14px;
+	}
+	.tai-review-foot {
+		flex-direction: column;
+		align-items: stretch;
+	}
+	.tai-hint {
+		visibility: hidden;
+	}
 }
