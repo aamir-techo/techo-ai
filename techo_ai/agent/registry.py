@@ -42,6 +42,11 @@ class Tool:
 	parameters: dict
 	requires_confirmation: bool = False
 	describe: Callable | None = None
+	always_confirm: bool = False
+
+	@property
+	def changes_data(self) -> bool:
+		return self.requires_confirmation or self.always_confirm
 
 	def schema(self) -> dict:
 		"""Provider-neutral tool definition: name, description, JSON-schema parameters."""
@@ -60,12 +65,15 @@ class Tool:
 def ai_tool(
 	*,
 	requires_confirmation: bool = False,
+	always_confirm: bool = False,
 	available: Callable[[], bool] | None = None,
 	describe: Callable[..., str] | None = None,
 ):
 	"""Mark a function as an assistant tool.
 
 	requires_confirmation: the person approves each call first (use for anything that changes data).
+		Scheduled jobs set to "make changes without asking" skip this approval.
+	always_confirm: approval is needed every time, even in those jobs (sending email to people).
 	available: returns False to hide the tool, for example when the app it needs is not installed.
 	describe: builds the one-line summary shown on the approval card from the call's arguments.
 	"""
@@ -74,7 +82,12 @@ def ai_tool(
 		setattr(
 			func,
 			MARKER,
-			{"requires_confirmation": requires_confirmation, "available": available, "describe": describe},
+			{
+				"requires_confirmation": requires_confirmation,
+				"always_confirm": always_confirm,
+				"available": available,
+				"describe": describe,
+			},
 		)
 		return func
 
@@ -110,6 +123,7 @@ def tool_from_function(func: Callable) -> Tool | None:
 		parameters=parameters_schema(func, arg_help),
 		requires_confirmation=meta["requires_confirmation"],
 		describe=meta["describe"],
+		always_confirm=meta.get("always_confirm", False),
 	)
 
 
@@ -211,12 +225,34 @@ def parse_json_arg(value, what: str = "value") -> dict:
 	return parsed
 
 
-def run_tool(tool: Tool, args: dict) -> str:
-	"""Call the tool with the model's arguments and return its result as text for the model."""
+@dataclass
+class FileForModel:
+	"""A file a tool hands to the model to look at (an image, or a PDF with no text layer)."""
+
+	file_url: str
+	mime: str
+	name: str
+
+
+@dataclass
+class ToolResult:
+	text: str
+	files: list[FileForModel]
+
+
+def show_files(text: str, files: list[FileForModel]) -> dict:
+	"""What a tool returns when the model should see files, not only text."""
+	return {"_text": text, "_files": files}
+
+
+def run_tool(tool: Tool, args: dict) -> ToolResult:
+	"""Call the tool with the model's arguments; its result becomes text (and files) for the model."""
 	allowed = set(inspect.signature(tool.func).parameters)
 	kwargs = {k: v for k, v in (args or {}).items() if k in allowed}
 	result = tool.func(**kwargs)
-	return to_text(result)
+	if isinstance(result, dict) and "_files" in result:
+		return ToolResult(text=to_text(result.get("_text") or ""), files=list(result["_files"]))
+	return ToolResult(text=to_text(result), files=[])
 
 
 def to_text(result) -> str:

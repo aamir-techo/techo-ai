@@ -11,6 +11,24 @@ then makes the changes. **You approve every change before it happens.**
   Start with a free model, then switch to a paid one in Settings. No code changes are needed.
 - Uses Anant when it is installed: tasks get a Task Owner, and "QC" plans an Anant quality inspection.
 
+**New in 0.2** (the "AI employee" features, in the spirit of an always-on agent like Donna, but
+inside ERPNext and under its permissions):
+
+| Feature | What it means |
+| --- | --- |
+| Totals and reports | "Top 5 customers by revenue and what they owe" from real sums, and ERPNext's own reports (Accounts Receivable, General Ledger ...) |
+| Email | Drafts and sends from your ERPNext email account, logged on the record. **Every email waits for approval**, and each is signed as the AI assistant |
+| Inbox | Reads the emails ERPNext receives, and their attachments |
+| Bills and files | Reads PDFs, photos, screenshots and spreadsheets, so "make a purchase invoice from this bill" works. Upload in the chat or send on WhatsApp |
+| WhatsApp | Chat with the assistant on WhatsApp, as your own ERPNext user, with Approve all / Decline buttons |
+| Scheduled jobs | "Every weekday at 9, check overdue invoices and draft reminders". Runs as a chosen user; changes wait for approval unless an administrator lets that job go ahead |
+| Procedures | After a job goes well, it offers to save the steps. A System Manager approves them, and it follows them from then on: learning that is reviewed and kept in ERPNext |
+| Identity | Give it a name and a manner (Settings > Identity). It always says it is an AI |
+| Asking a colleague | When unsure, it asks the right person (a notification, a ToDo and WhatsApp) instead of guessing |
+| Audit trail | Every record it creates or changes gets a timeline line naming the assistant, the person and the chat. It can read a record's history to answer "why is this like this?" |
+| Submitting | Optional (off by default): submit drafts after approval |
+| Scripts | For jobs that must come out the same every time, it writes a Server Script that stays switched off until a System Manager checks and enables it |
+
 ## Install
 
 ```bash
@@ -21,8 +39,10 @@ bench build --app techo_ai
 bench restart
 ```
 
-Background workers must be running (they are on any normal production bench). The assistant does its
-work in a background job, so a slow model never hits the web server's time limit.
+Background workers and the scheduler must be running (they are on any normal production bench;
+check with `bench --site <your-site> scheduler status`). The assistant does its work in a background
+job, so a slow model never hits the web server's time limit. To send email, the site needs an
+outgoing Email Account (Settings > Email Account), as for any ERPNext email.
 
 ## Set up a free model to try it
 
@@ -48,8 +68,48 @@ Free tiers are fine for trying it out, but keep in mind:
 - Small models make more mistakes with multi-step requests (wrong person, a skipped task). The
   approval card catches these before anything is saved, and a stronger model makes fewer of them.
 
+To read photos of bills and scanned PDFs, the model must read images: Claude and Gemini models do;
+many small open models do not. Text PDFs, spreadsheets and emails work with any model.
+
 **Notes about this site** in the settings is read before every chat. Use it for your own words
 and habits, for example "QC means an Anant quality inspection using the Electrical QC template".
+
+## WhatsApp
+
+Uses Meta's official WhatsApp Cloud API with your own business number.
+
+1. In Meta for Developers, create an app, add the **WhatsApp** product and your business number, and
+   make a **permanent access token** (a System User token in Meta Business settings).
+2. In **AI Assistant Settings > WhatsApp**, tick **Use WhatsApp**, fill in the phone number ID, the
+   access token and the **app secret** (App settings > Basic), save, and click **Check WhatsApp**.
+3. It shows a **callback URL** and **verify token**. Enter both in Meta under WhatsApp > Configuration >
+   Webhook, and subscribe to the **messages** field. The site must be reachable on HTTPS.
+4. Each person opens **AI Assistant > ... > Connect WhatsApp** and sends the code it shows
+   ("link ABC123") from their phone. From then on, messages from that number are theirs.
+
+Things WhatsApp decides, not us:
+- A business can send free text only within **24 hours** of the person's last message. For later
+  updates (a scheduled job's report the next morning), create a **Utility** message template in
+  Meta whose body is one variable, `{{1}}`, and put its name in the settings. Their reply opens the
+  window again.
+- While your number is in Meta's test mode, it can only message the few numbers you add there.
+- Every message from Meta is checked against the app secret; anything else is refused.
+
+Send **new** to start a fresh chat. While changes are waiting, other messages just show the
+buttons again, so a stray "ok" never approves or drops anything.
+
+## Scheduled jobs and procedures
+
+**AI Scheduled Job** (System Managers): what to do in plain words, how often, the user it runs as
+(who also approves its changes and is notified), and whether changes wait for approval or go ahead.
+Use **Run now** to try it. Each run is a chat you can open from the job. A cheaper model can be set
+per job once it has a procedure, which is the speaker's tip from the Donna talk: train with a strong
+model, run with a cheap one.
+
+**AI Procedure**: the steps for one kind of job. The assistant saves new ones as Draft; a System
+Manager reads, corrects and approves them. Only approved ones are used. A good way to start, the
+same as with a new employee: forward one bill, let it process that one end to end with you, then
+let it save the procedure, approve it, and put it on a schedule.
 
 ## How it keeps the site safe
 
@@ -60,7 +120,11 @@ and habits, for example "QC means an Anant quality inspection using the Electric
   anything shows an approval card listing each change. One click approves them all, **Decline**
   stops them, and typing a new message drops them.
 - **Never touches set-up.** It does not create or change users, roles, permissions, DocTypes,
-  custom fields, scripts, workflows or its own settings, and it never submits or deletes documents.
+  custom fields, workflows or its own settings, and it never deletes anything. It submits documents
+  only if an administrator allows it, and the scripts it writes stay off until a System Manager
+  enables them. It never runs code itself.
+- **Email always waits.** Even in a scheduled job allowed to make changes on its own, every email
+  waits for a person to approve the exact text.
 - **Each change stands alone.** If one of five changes fails, it is undone and reported; the others
   stay done.
 - **Everything is recorded.** Each chat is an **AI Chat** record with every message and every
@@ -78,6 +142,17 @@ and habits, for example "QC means an Anant quality inspection using the Electric
 | `create_task` | Create a Task, assign it, optionally plan an Anant inspection | yes |
 | `assign_to` | Assign any record to people (ERPNext's Assigned To) | yes |
 | `list_inspection_templates`, `add_inspection` | Anant inspections (only with Anant installed) | `add_inspection` only |
+| `total_records`, `find_report`, `run_report` | Sums per group, and ERPNext's reports | no |
+| `record_history` | Who changed a record and how, including the assistant's own notes | no |
+| `read_file`, `list_attachments` | Read PDFs, images, spreadsheets, text | no |
+| `list_emails`, `read_email` | The site's received emails | no |
+| `read_procedure` | Follow an approved procedure | no |
+| `ask_person` | Ask a colleague (notification, ToDo, WhatsApp) | no |
+| `attach_file` | Attach a file (the original bill) to a record | yes |
+| `submit_record` | Submit a draft (only when allowed in settings) | yes |
+| `save_procedure` | Save the steps of a job as a draft procedure | yes |
+| `draft_server_script` | Write a switched-off Server Script (System Managers only) | yes |
+| `send_email` | Send an email, logged on the record | always, even in automatic jobs |
 
 ## Adding tools (from this app or any other app)
 
@@ -89,6 +164,7 @@ A tool is a Python function with a clear docstring, marked with `@ai_tool` and l
 import frappe
 from techo_ai.agent.registry import ai_tool
 
+
 @ai_tool(requires_confirmation=True, describe=lambda pour="", **_: f"Approve pour {pour}")
 def approve_pour(pour: str, remarks: str | None = None) -> dict:
 	"""Approve a concrete pour card.
@@ -98,6 +174,7 @@ def approve_pour(pour: str, remarks: str | None = None) -> dict:
 		remarks: Optional remarks for the site team.
 	"""
 	...
+
 
 # techo_rcc/hooks.py
 techo_ai_tools = ["techo_rcc.ai_tools.approve_pour"]
@@ -114,11 +191,18 @@ techo_ai/
   agent/providers.py   the model APIs (OpenAI compatible and Anthropic), one neutral chat shape
   agent/registry.py    @ai_tool, tool schemas from type hints and docstrings
   agent/runner.py      the loop: model -> tools -> approval -> model, in a background job
-  agent/prompt.py      the standing instructions
-  tools/               lookup, people, records, tasks, anant
+  agent/prompt.py      the standing instructions (name, manner, procedures, channel)
+  agent/chat.py        starting a turn: the same for the screen, WhatsApp and jobs
+  agent/audit.py       the timeline line on every record the assistant changes
+  channels/whatsapp.py WhatsApp Cloud API: webhook, linking, messages, approval buttons
+  channels/notify.py   bell notifications (and WhatsApp)
+  scheduling.py        scheduled jobs
+  tools/               lookup, reports, history, people, records, tasks, files, email,
+                       procedures, scripts, anant
   api.py               endpoints for the chat screen (each checks access; only your own chats)
   techo_ai/page/ai_assistant/   the chat screen
-  techo_ai/doctype/    AI Assistant Settings, AI Chat, AI Chat Message
+  techo_ai/doctype/    AI Assistant Settings, AI Chat, AI Chat Message, AI Procedure,
+                       AI Scheduled Job, AI WhatsApp Link
   tests/               end-to-end tests with a scripted fake model (no API key needed)
 ```
 

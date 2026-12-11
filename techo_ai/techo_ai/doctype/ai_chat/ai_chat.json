@@ -8,8 +8,15 @@
   "title",
   "user",
   "status",
+  "channel",
+  "cb_main",
+  "scheduled_job",
+  "auto_approve",
+  "model",
   "error",
   "pending_calls",
+  "whatsapp_phone",
+  "whatsapp_sent_upto",
   "messages_section",
   "messages"
  ],
@@ -39,6 +46,42 @@
    "read_only": 1
   },
   {
+   "default": "Desk",
+   "fieldname": "channel",
+   "fieldtype": "Select",
+   "in_standard_filter": 1,
+   "label": "Channel",
+   "options": "Desk\nWhatsApp\nScheduled",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_main",
+   "fieldtype": "Column Break"
+  },
+  {
+   "depends_on": "scheduled_job",
+   "fieldname": "scheduled_job",
+   "fieldtype": "Link",
+   "label": "Scheduled job",
+   "options": "AI Scheduled Job",
+   "read_only": 1
+  },
+  {
+   "depends_on": "auto_approve",
+   "fieldname": "auto_approve",
+   "fieldtype": "Check",
+   "label": "Makes changes without asking",
+   "read_only": 1
+  },
+  {
+   "depends_on": "model",
+   "description": "Set when this chat uses another model than the settings (a scheduled job's).",
+   "fieldname": "model",
+   "fieldtype": "Data",
+   "label": "Model",
+   "read_only": 1
+  },
+  {
    "fieldname": "error",
    "fieldtype": "Small Text",
    "label": "Last error",
@@ -49,6 +92,20 @@
    "fieldtype": "Long Text",
    "hidden": 1,
    "label": "Changes waiting for approval",
+   "read_only": 1
+  },
+  {
+   "fieldname": "whatsapp_phone",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "WhatsApp number",
+   "read_only": 1
+  },
+  {
+   "fieldname": "whatsapp_sent_upto",
+   "fieldtype": "Int",
+   "hidden": 1,
+   "label": "Messages sent on WhatsApp",
    "read_only": 1
   },
   {
@@ -66,7 +123,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-12 02:00:00.000000",
+ "modified": "2026-12-12 03:00:00.000000",
  "modified_by": "Administrator",
  "module": "Techo AI",
  "name": "AI Chat",

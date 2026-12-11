@@ -34,14 +34,38 @@ techo_ai_tools = [
 	"techo_ai.tools.lookup.search_records",
 	"techo_ai.tools.lookup.count_records",
 	"techo_ai.tools.lookup.get_record",
+	"techo_ai.tools.lookup.total_records",
+	"techo_ai.tools.reports.find_report",
+	"techo_ai.tools.reports.run_report",
+	"techo_ai.tools.history.record_history",
 	"techo_ai.tools.people.find_people",
+	"techo_ai.tools.files.read_file",
+	"techo_ai.tools.files.list_attachments",
+	"techo_ai.tools.email.list_emails",
+	"techo_ai.tools.email.read_email",
+	"techo_ai.tools.procedures.read_procedure",
+	# asking a colleague: a notification and a ToDo, never asks for approval
+	"techo_ai.tools.people.ask_person",
 	# changing data (asks for approval first)
 	"techo_ai.tools.records.create_record",
 	"techo_ai.tools.records.update_record",
+	"techo_ai.tools.records.submit_record",
 	"techo_ai.tools.records.add_comment",
 	"techo_ai.tools.tasks.create_task",
 	"techo_ai.tools.tasks.assign_to",
+	"techo_ai.tools.files.attach_file",
+	"techo_ai.tools.procedures.save_procedure",
+	"techo_ai.tools.scripts.draft_server_script",
+	# always asks for approval, even in jobs that make changes without asking
+	"techo_ai.tools.email.send_email",
 	# Anant (only when Anant is installed)
 	"techo_ai.tools.anant.list_inspection_templates",
 	"techo_ai.tools.anant.add_inspection",
 ]
+
+# Scheduled jobs: every five minutes, start the AI Scheduled Jobs that are due.
+scheduler_events = {
+	"cron": {
+		"*/5 * * * *": ["techo_ai.scheduling.run_due_jobs"],
+	}
+}

@@ -10,7 +10,8 @@
   "tool_calls",
   "tool_call_id",
   "tool_name",
-  "outcome"
+  "outcome",
+  "attachments"
  ],
  "fields": [
   {
@@ -49,12 +50,17 @@
    "in_list_view": 1,
    "label": "Outcome",
    "options": "\nDone\nFailed\nDeclined"
+  },
+  {
+   "fieldname": "attachments",
+   "fieldtype": "Long Text",
+   "label": "Files shown to the model"
   }
  ],
  "index_web_pages_for_search": 0,
  "istable": 1,
  "links": [],
- "modified": "2026-12-12 02:00:00.000000",
+ "modified": "2026-12-12 03:00:00.000000",
  "modified_by": "Administrator",
  "module": "Techo AI",
  "name": "AI Chat Message",

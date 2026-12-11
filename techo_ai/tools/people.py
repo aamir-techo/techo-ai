@@ -44,3 +44,44 @@ def find_people(name: str) -> list[dict]:
 		if not row.get("user"):
 			row["note"] = "This employee has no user login, so tasks cannot be assigned to them."
 	return found or [{"note": f"Nobody matches {name!r}. Try part of the first or last name."}]
+
+
+def _describe_ask(user="", question="", **_):
+	return f"Ask {frappe.utils.get_fullname(user) or user}: {question[:80]}"
+
+
+@ai_tool(describe=_describe_ask)
+def ask_person(
+	user: str, question: str, about_doctype: str | None = None, about_name: str | None = None
+) -> dict:
+	"""Ask a colleague for help when you are unsure how to handle something (an odd invoice, a rule
+	you do not know). They get a notification and a ToDo with your question, and on WhatsApp if they
+	have linked it. Their answer comes back through the person you work for, or they fix it
+	themselves; do not wait for it in this chat.
+
+	Args:
+		user: The colleague's user ID. Look it up with find_people.
+		question: The question, with the details they need to answer without opening the chat.
+		about_doctype: Optional DocType of the record it is about.
+		about_name: Optional ID of that record.
+	"""
+	from techo_ai.channels.notify import notify_users
+
+	if not frappe.db.get_value("User", {"name": user, "enabled": 1}):
+		raise frappe.ValidationError(f"{user} is not an active user. Use find_people to get the user ID.")
+	asker = frappe.utils.get_fullname(frappe.session.user)
+	text = f"Question from the AI assistant, working for {asker}: {question}"
+	todo = frappe.get_doc(
+		{
+			"doctype": "ToDo",
+			"allocated_to": user,
+			"description": frappe.utils.escape_html(text),
+			"reference_type": about_doctype or None,
+			"reference_name": about_name or None,
+			"assigned_by": frappe.session.user,
+			"priority": "Medium",
+		}
+	)
+	todo.insert(ignore_permissions=True)
+	notify_users([user], text, about_doctype or "ToDo", about_name or todo.name, whatsapp=True)
+	return {"asked": user, "todo": todo.name}

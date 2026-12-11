@@ -6,6 +6,7 @@ from __future__ import annotations
 import frappe
 from frappe.utils import get_url_to_form
 
+from techo_ai.agent.audit import note_change
 from techo_ai.agent.registry import ai_tool, parse_json_arg
 
 # Record types the assistant never creates or changes: site set-up, people's access, code, and
@@ -77,6 +78,7 @@ def create_record(doctype: str, values: str) -> dict:
 	data = {k: v for k, v in parse_json_arg(values, "values").items() if k not in NEVER_SET}
 	doc = frappe.get_doc({"doctype": doctype, **data})
 	doc.insert()
+	note_change(doc, "Created")
 	return _result(doc)
 
 
@@ -103,6 +105,7 @@ def update_record(doctype: str, name: str, values: str) -> dict:
 		raise ValueError("No fields to change were given.")
 	doc.update(data)
 	doc.save()
+	note_change(doc, "Changed")
 	return _result(doc)
 
 
@@ -121,4 +124,34 @@ def add_comment(doctype: str, name: str, comment: str) -> dict:
 	doc = frappe.get_doc(doctype, name)
 	doc.check_permission("read")
 	doc.add_comment("Comment", frappe.utils.escape_html(comment))
+	return _result(doc)
+
+
+def _submit_allowed() -> bool:
+	return bool(frappe.db.get_single_value("AI Assistant Settings", "allow_submit"))
+
+
+@ai_tool(
+	requires_confirmation=True,
+	available=_submit_allowed,
+	describe=lambda doctype="", name="", **_: f"Submit {doctype} {name}",
+)
+def submit_record(doctype: str, name: str) -> dict:
+	"""Submit a draft document (for example a Sales Invoice, Payment Entry or Journal Entry), which
+	posts it to the books. Check the draft first with get_record. Only offered when an
+	administrator allows submitting in AI Assistant Settings.
+
+	Args:
+		doctype: The exact DocType name.
+		name: The draft's ID.
+	"""
+	_check_allowed(doctype)
+	doc = frappe.get_doc(doctype, name)
+	if not frappe.get_meta(doctype).is_submittable:
+		raise frappe.ValidationError(f"{doctype} records are not submitted; they are saved as they are.")
+	if doc.docstatus != 0:
+		raise frappe.ValidationError(f"{doctype} {name} is not a draft.")
+	doc.check_permission("submit")
+	doc.submit()
+	note_change(doc, "Submitted")
 	return _result(doc)

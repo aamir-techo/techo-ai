@@ -8,7 +8,11 @@ frappe.pages["ai-assistant"].on_page_load = function (wrapper) {
 };
 
 frappe.pages["ai-assistant"].on_page_show = function (wrapper) {
-	wrapper.techo_ai && wrapper.techo_ai.refresh_list();
+	if (!wrapper.techo_ai) return;
+	wrapper.techo_ai.refresh_list();
+	// /app/ai-assistant/<chat> opens that chat (links from notifications and jobs)
+	const chat = frappe.get_route()[1];
+	if (chat && chat !== wrapper.techo_ai.chat) wrapper.techo_ai.load(chat);
 };
 
 const API = "techo_ai.api.";
@@ -25,12 +29,16 @@ class TechoAIChat {
 		this.chat = null;
 		this.data = null;
 		this.poll = null;
+		this.files = [];
 		this.make();
 		frappe.call({ method: API + "bootinfo", type: "GET" }).then((r) => {
 			this.boot = r.message || {};
 			if (!this.boot.enabled) return this.show_off();
 			this.refresh_list();
-			this.show_empty();
+			const chat = frappe.get_route()[1];
+			if (chat) this.load(chat);
+			else this.show_empty();
+			this.make_menu();
 		});
 		frappe.realtime.on("techo_ai_chat_update", (msg) => {
 			if (msg && msg.chat === this.chat) this.load(this.chat);
@@ -49,7 +57,9 @@ class TechoAIChat {
 				<div class="techo-ai-main">
 					<div class="techo-ai-messages"></div>
 					<div class="techo-ai-approval"></div>
+					<div class="techo-ai-files"></div>
 					<div class="techo-ai-composer">
+						<button class="btn btn-default btn-sm techo-ai-attach" title="${__("Attach files: bills, photos, spreadsheets")}">${frappe.utils.icon("attachment", "sm")}</button>
 						<textarea class="form-control techo-ai-input" rows="2"
 							placeholder="${__("Tell the assistant what to look up or do. Enter sends, Shift+Enter adds a line.")}"></textarea>
 						<button class="btn btn-primary btn-sm techo-ai-send">${__("Send")}</button>
@@ -61,12 +71,64 @@ class TechoAIChat {
 		this.$approval = this.$root.find(".techo-ai-approval");
 		this.$input = this.$root.find(".techo-ai-input");
 		this.$send = this.$root.find(".techo-ai-send");
+		this.$files = this.$root.find(".techo-ai-files");
 		this.$send.on("click", () => this.send());
+		this.$root.find(".techo-ai-attach").on("click", () => this.attach());
 		this.$input.on("keydown", (e) => {
 			if (e.key === "Enter" && !e.shiftKey) {
 				e.preventDefault();
 				this.send();
 			}
+		});
+	}
+
+	make_menu() {
+		if (this.boot.whatsapp) {
+			this.page.add_menu_item(this.boot.whatsapp_linked ? __("WhatsApp is linked") : __("Connect WhatsApp"), () => this.connect_whatsapp());
+		}
+		this.page.add_menu_item(__("Procedures"), () => frappe.set_route("List", "AI Procedure"));
+		if (this.boot.is_admin) {
+			this.page.add_menu_item(__("Scheduled jobs"), () => frappe.set_route("List", "AI Scheduled Job"));
+			this.page.add_menu_item(__("Settings"), () => frappe.set_route("Form", "AI Assistant Settings"));
+		}
+	}
+
+	connect_whatsapp() {
+		frappe.call({ method: "techo_ai.channels.whatsapp.make_link_code" }).then((r) => {
+			const d = r.message || {};
+			const esc = frappe.utils.escape_html;
+			const linked = d.linked ? `<p class="text-muted">${__("Linked now: {0}. Sending a new code links another number instead.", [esc(d.linked)])}</p>` : "";
+			const open = d.url ? `<p><a class="btn btn-primary btn-sm" href="${esc(d.url)}" target="_blank" rel="noopener">${__("Open WhatsApp")}</a></p>` : "";
+			frappe.msgprint({
+				title: __("Connect WhatsApp"),
+				message: `${linked}<p>${__("From your phone, send this message to {0}:", [`<b>${esc(d.number || __("the company's WhatsApp number"))}</b>`])}</p>
+					<h3 style="letter-spacing:2px">link ${esc(d.code)}</h3>
+					${open}<p class="text-muted small">${__("The code works for 15 minutes. After that, message the same number to talk to the assistant.")}</p>`,
+			});
+		});
+	}
+
+	attach() {
+		new frappe.ui.FileUploader({
+			allow_multiple: true,
+			make_attachments_public: false,
+			restrictions: { allowed_file_types: [".pdf", ".png", ".jpg", ".jpeg", ".webp", ".xlsx", ".csv", ".txt"] },
+			on_success: (file) => {
+				this.files.push({ url: file.file_url, name: file.file_name });
+				this.render_files();
+			},
+		});
+	}
+
+	render_files() {
+		this.$files.html(
+			this.files
+				.map((f, i) => `<span class="techo-ai-file">${frappe.utils.escape_html(f.name)} <a data-i="${i}">×</a></span>`)
+				.join("")
+		);
+		this.$files.find("a").on("click", (e) => {
+			this.files.splice(+$(e.currentTarget).data("i"), 1);
+			this.render_files();
 		});
 	}
 
@@ -96,6 +158,7 @@ class TechoAIChat {
 		this.chat = null;
 		this.data = null;
 		this.stop_poll();
+		frappe.set_route("ai-assistant");
 		this.show_empty();
 		this.set_busy(false);
 		this.$list.find(".active").removeClass("active");
@@ -113,7 +176,7 @@ class TechoAIChat {
 								(c) => `
 						<div class="techo-ai-chat ${c.name === this.chat ? "active" : ""}" data-name="${c.name}">
 							<div class="ellipsis">${frappe.utils.escape_html(c.title || __("Chat"))}</div>
-							<div class="techo-ai-chat-meta">${this.status_badge(c.status)} ${frappe.datetime.prettyDate(c.modified)}</div>
+							<div class="techo-ai-chat-meta">${this.status_badge(c.status)} ${this.channel_badge(c.channel)} ${frappe.datetime.prettyDate(c.modified)}</div>
 						</div>`
 							)
 							.join("")
@@ -121,6 +184,11 @@ class TechoAIChat {
 			);
 			this.$list.find(".techo-ai-chat").on("click", (e) => this.load($(e.currentTarget).data("name")));
 		});
+	}
+
+	channel_badge(channel) {
+		const labels = { WhatsApp: __("WhatsApp"), Scheduled: __("Scheduled") };
+		return labels[channel] ? `<span class="indicator-pill gray">${labels[channel]}</span>` : "";
 	}
 
 	status_badge(status) {
@@ -131,6 +199,7 @@ class TechoAIChat {
 	load(name) {
 		return frappe.call({ method: API + "get_chat", type: "GET", args: { chat: name } }).then((r) => {
 			const before = this.chat === name && this.data ? this.data.status : null;
+			if (this.chat !== name && frappe.get_route()[1] !== name) frappe.set_route("ai-assistant", name);
 			this.chat = name;
 			this.data = r.message;
 			if (before && before !== this.data.status) this.refresh_list();
@@ -187,6 +256,7 @@ class TechoAIChat {
 			.map(
 				(p) => `<li>
 					<div>${frappe.utils.escape_html(p.summary)}</div>
+					${p.arguments && p.arguments.message ? `<div class="techo-ai-email-preview">${frappe.utils.escape_html(p.arguments.message).replace(/\n/g, "<br>")}</div>` : ""}
 					<a class="small text-muted techo-ai-args-toggle">${__("Details")}</a>
 					<pre class="techo-ai-args" style="display:none">${frappe.utils.escape_html(JSON.stringify(p.arguments, null, 2))}</pre>
 				</li>`
@@ -224,12 +294,15 @@ class TechoAIChat {
 
 	send() {
 		const text = (this.$input.val() || "").trim();
-		if (!text || this.busy) return;
+		if ((!text && !this.files.length) || this.busy) return;
 		this.set_busy(true);
+		const files = this.files.map((f) => f.url);
 		frappe
-			.call({ method: API + "send_message", args: { text, chat: this.chat } })
+			.call({ method: API + "send_message", args: { text, chat: this.chat, files: JSON.stringify(files) } })
 			.then((r) => {
 				this.$input.val("");
+				this.files = [];
+				this.render_files();
 				this.chat = r.message;
 				this.load(this.chat);
 				this.refresh_list();
