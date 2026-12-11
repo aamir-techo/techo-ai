@@ -9,41 +9,44 @@ from frappe.utils import get_url_to_form
 from techo_ai.agent.audit import note_change
 from techo_ai.agent.registry import ai_tool, parse_json_arg
 
-# Record types the assistant never creates or changes: site set-up, people's access, code, and
-# its own records. These are changed by people in Desk.
-BLOCKED_DOCTYPES = {
-	"DocType",
-	"DocField",
-	"DocPerm",
-	"Custom DocPerm",
-	"Custom Field",
-	"Property Setter",
-	"Server Script",
-	"Client Script",
-	"Scheduled Job Type",
-	"System Settings",
-	"User",
-	"Role",
-	"Role Profile",
-	"Has Role",
-	"User Permission",
-	"Module Profile",
-	"OAuth Client",
-	"Connected App",
-	"Webhook",
+# Record types the assistant never creates or changes. Whole modules are closed: site set-up and
+# people's access (Core), customization and code (Custom), outside connections (Integrations), email
+# set-up and alerts (Email), workflows, automation, print formats and the public website. So is every
+# settings record (single DocTypes) and the assistant's own records. People change these in Desk.
+BLOCKED_MODULES = {
+	"Core",
+	"Custom",
+	"Integrations",
+	"Email",
 	"Workflow",
-	"File",
-	"Version",
-	"Deleted Document",
-	"AI Assistant Settings",
-	"AI Chat",
-	"AI Chat Message",
+	"Automation",
+	"Printing",
+	"Website",
+	"Techo AI",
+}
+BLOCKED_DOCTYPES = {
+	"Workspace",
+	"Number Card",
+	"Dashboard Chart",
+	"Dashboard",
+	"Kanban Board",
+	"Bulk Update",
+	"System Console",
 }
 NEVER_SET = {"doctype", "name", "docstatus", "owner", "creation", "modified", "modified_by", "idx"}
 
 
+def is_blocked(doctype: str) -> bool:
+	if not frappe.db.exists("DocType", doctype):
+		return True
+	meta = frappe.get_meta(doctype)
+	return bool(
+		doctype in BLOCKED_DOCTYPES or meta.module in BLOCKED_MODULES or meta.issingle or meta.istable
+	)
+
+
 def _check_allowed(doctype: str):
-	if doctype in BLOCKED_DOCTYPES or frappe.get_meta(doctype).istable:
+	if is_blocked(doctype):
 		raise frappe.PermissionError(
 			f"The assistant does not create or change {doctype} records. Do this in Desk."
 		)

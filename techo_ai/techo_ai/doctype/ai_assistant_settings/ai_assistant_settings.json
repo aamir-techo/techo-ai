@@ -22,8 +22,13 @@
   "behaviour_section",
   "ask_before_changes",
   "allow_submit",
+  "allow_scripts",
   "cb_behaviour",
   "site_notes",
+  "usage_section",
+  "monthly_token_limit",
+  "cb_usage",
+  "usage_help",
   "whatsapp_section",
   "whatsapp_enabled",
   "whatsapp_help",
@@ -153,6 +158,13 @@
    "label": "Allow submitting documents"
   },
   {
+   "default": "0",
+   "description": "Lets the assistant write Server Scripts for System Managers. They are always saved switched off for a System Manager to read and enable. Off by default.",
+   "fieldname": "allow_scripts",
+   "fieldtype": "Check",
+   "label": "Allow writing scripts"
+  },
+  {
    "fieldname": "cb_behaviour",
    "fieldtype": "Column Break"
   },
@@ -161,6 +173,29 @@
    "fieldname": "site_notes",
    "fieldtype": "Small Text",
    "label": "Notes about this site"
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "usage_section",
+   "fieldtype": "Section Break",
+   "label": "Usage and limits"
+  },
+  {
+   "default": "0",
+   "description": "0 means no limit. Each call to the model is logged in AI Usage Log (person, company, model, tokens) for reports and billing. When a person reaches the limit, the assistant stops for them until next month.",
+   "fieldname": "monthly_token_limit",
+   "fieldtype": "Int",
+   "label": "Most tokens per person each month",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "cb_usage",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "usage_help",
+   "fieldtype": "HTML",
+   "options": "<p class='text-muted small'>See <a href='/app/ai-usage-log/view/report?group_by=user'>AI Usage Log</a>, grouped by person, company or model. Tokens are what model providers bill by; one token is roughly three quarters of a word.</p>"
   },
   {
    "collapsible": 1,
@@ -252,7 +287,7 @@
  "index_web_pages_for_search": 0,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-12 03:00:00.000000",
+ "modified": "2026-12-12 04:00:00.000000",
  "modified_by": "Administrator",
  "module": "Techo AI",
  "name": "AI Assistant Settings",

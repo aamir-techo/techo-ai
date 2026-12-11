@@ -17,6 +17,11 @@
   "pending_calls",
   "whatsapp_phone",
   "whatsapp_sent_upto",
+  "usage_section",
+  "model_calls",
+  "cb_usage",
+  "input_tokens",
+  "output_tokens",
   "messages_section",
   "messages"
  ],
@@ -109,6 +114,34 @@
    "read_only": 1
   },
   {
+   "collapsible": 1,
+   "fieldname": "usage_section",
+   "fieldtype": "Section Break",
+   "label": "Usage"
+  },
+  {
+   "fieldname": "model_calls",
+   "fieldtype": "Int",
+   "label": "Model calls",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_usage",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "input_tokens",
+   "fieldtype": "Int",
+   "label": "Input tokens",
+   "read_only": 1
+  },
+  {
+   "fieldname": "output_tokens",
+   "fieldtype": "Int",
+   "label": "Output tokens",
+   "read_only": 1
+  },
+  {
    "fieldname": "messages_section",
    "fieldtype": "Section Break",
    "label": "Messages"
@@ -123,7 +156,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-12 03:00:00.000000",
+ "modified": "2026-12-12 04:00:00.000000",
  "modified_by": "Administrator",
  "module": "Techo AI",
  "name": "AI Chat",

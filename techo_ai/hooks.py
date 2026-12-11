@@ -21,6 +21,16 @@ add_to_apps_screen = [
 # The "Ask AI" button in the Desk navbar and the Ctrl+Shift+K shortcut.
 app_include_js = "/assets/techo_ai/js/techo_ai_launcher.js"
 
+# A person sees only their own chats and usage (System Managers see all).
+permission_query_conditions = {
+	"AI Chat": "techo_ai.permissions.chat_query",
+	"AI Usage Log": "techo_ai.permissions.usage_query",
+}
+has_permission = {
+	"AI Chat": "techo_ai.permissions.own_record",
+	"AI Usage Log": "techo_ai.permissions.own_record",
+}
+
 after_install = "techo_ai.install.after_install"
 after_migrate = "techo_ai.install.after_migrate"
 
@@ -61,6 +71,8 @@ techo_ai_tools = [
 	# Anant (only when Anant is installed)
 	"techo_ai.tools.anant.list_inspection_templates",
 	"techo_ai.tools.anant.add_inspection",
+	"techo_ai.tools.anant.task_next_steps",
+	"techo_ai.tools.anant.move_task",
 ]
 
 # Scheduled jobs: every five minutes, start the AI Scheduled Jobs that are due.

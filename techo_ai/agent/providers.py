@@ -34,6 +34,8 @@ class ProviderError(Exception):
 class Reply:
 	text: str = ""
 	tool_calls: list[dict] = field(default_factory=list)
+	input_tokens: int = 0
+	output_tokens: int = 0
 
 
 class Provider:
@@ -193,7 +195,13 @@ class OpenAICompatible(Provider):
 			if c.get("extra_content"):
 				call["extra"] = c["extra_content"]
 			calls.append(call)
-		return Reply(text=_text_of(message.get("content")), tool_calls=calls)
+		usage = data.get("usage") or {}
+		return Reply(
+			text=_text_of(message.get("content")),
+			tool_calls=calls,
+			input_tokens=int(usage.get("prompt_tokens") or 0),
+			output_tokens=int(usage.get("completion_tokens") or 0),
+		)
 
 
 # Anthropic (Claude) ----------------------------------------------------------------------------
@@ -282,7 +290,15 @@ class Anthropic(Provider):
 						"arguments": block.get("input") or {},
 					}
 				)
-		return Reply(text="\n".join(t for t in texts if t).strip(), tool_calls=calls)
+		usage = data.get("usage") or {}
+		return Reply(
+			text="\n".join(t for t in texts if t).strip(),
+			tool_calls=calls,
+			input_tokens=int(usage.get("input_tokens") or 0)
+			+ int(usage.get("cache_read_input_tokens") or 0)
+			+ int(usage.get("cache_creation_input_tokens") or 0),
+			output_tokens=int(usage.get("output_tokens") or 0),
+		)
 
 
 # Helpers -----------------------------------------------------------------------------------------

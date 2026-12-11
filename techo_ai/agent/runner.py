@@ -23,7 +23,7 @@ import json
 import frappe
 from frappe.utils import strip_html
 
-from techo_ai.agent import prompt, providers, registry
+from techo_ai.agent import prompt, providers, registry, usage
 
 IDLE = "Idle"
 THINKING = "Thinking"
@@ -90,7 +90,9 @@ def loop(chat, settings, tools: dict[str, registry.Tool]):
 	max_steps = int(settings.max_steps or 20)
 	auto = makes_changes_without_asking(chat, settings)
 	for _ in range(max_steps):
+		usage.check_limit(chat.user, settings)
 		reply = provider.complete(system, history(chat), schemas)
+		usage.record(chat, settings, provider, reply)
 		calls = reply.tool_calls
 		add_message(chat, "assistant", reply.text, tool_calls=calls or None)
 		if not calls:
