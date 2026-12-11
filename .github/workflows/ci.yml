@@ -1,0 +1,101 @@
+name: CI
+
+# Lint, then run Techo AI's tests on a fresh Frappe and ERPNext version-16 site. A scripted fake model
+# stands in for the real one, so no API key is needed.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: pip install ruff
+      - run: ruff check .
+
+  tests:
+    needs: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+      redis-cache:
+        image: redis:7-alpine
+        ports:
+          - 13000:6379
+      redis-queue:
+        image: redis:7-alpine
+        ports:
+          - 11000:6379
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: techo_ai
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mariadb-client libmariadb-dev pkg-config
+          npm install -g yarn
+
+      - name: Cache pip
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-v16-${{ hashFiles('techo_ai/pyproject.toml') }}
+
+      - name: Set up the bench
+        run: |
+          pip install frappe-bench
+          bench init --skip-redis-config-generation --frappe-branch version-16 --python "$(which python)" ~/frappe-bench
+          cd ~/frappe-bench
+          bench set-config -g redis_cache redis://127.0.0.1:13000
+          bench set-config -g redis_queue redis://127.0.0.1:11000
+          bench set-config -g redis_socketio redis://127.0.0.1:13000
+          bench get-app --branch version-16 https://github.com/frappe/erpnext
+          bench get-app techo_ai "$GITHUB_WORKSPACE/techo_ai"
+
+      - name: Make a fresh site
+        run: |
+          cd ~/frappe-bench
+          bench new-site test.local --db-root-username root --db-root-password root --admin-password admin --mariadb-user-host-login-scope='%'
+          bench --site test.local install-app erpnext
+          bench --site test.local install-app techo_ai
+          bench --site test.local set-config allow_tests true
+
+      - name: Run the tests
+        run: |
+          cd ~/frappe-bench
+          bench --site test.local run-tests --app techo_ai

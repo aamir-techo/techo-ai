@@ -1,0 +1,31 @@
+[project]
+name = "techo_ai"
+authors = [
+    { name = "Techo ERP", email = "info@techo.net.in" }
+]
+description = "An AI assistant for the whole ERPNext site: ask in plain words, it looks things up and does the work, with your approval"
+requires-python = ">=3.14,<3.15"
+readme = "README.md"
+dynamic = ["version"]
+# Model calls use requests, which Frappe already installs.
+dependencies = []
+
+[build-system]
+requires = ["flit_core >=3.4,<4"]
+build-backend = "flit_core.buildapi"
+
+[tool.bench.frappe-dependencies]
+frappe = ">=16.0.0,<17.0.0"
+
+[tool.ruff]
+line-length = 110
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["F", "E", "W", "I", "UP", "B"]
+ignore = ["E501", "W191", "E101", "B017"]
+typing-modules = ["frappe.types.DF"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "tab"
