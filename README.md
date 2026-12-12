@@ -5,7 +5,7 @@ An AI assistant for the whole ERPNext site. You type what you want in plain word
 due next Friday, with QC on the last three"*, and the assistant looks up the people and records,
 then makes the changes. **You approve every change before it happens.**
 
-- Works on Frappe / ERPNext **v16** (built for v16.50; it does not need Frappe Flow).
+- Works on Frappe / ERPNext **v16.50 and newer** in version 16, with no need for Frappe Flow. CI tests every change on 16.50.0 and on the newest v16.
 - Works with any model that speaks the OpenAI Chat Completions API (Google Gemini, Groq,
   OpenRouter, OpenAI, or Ollama on your own server), and with Claude through Anthropic's API.
   Start with a free model, then switch to a paid one in Settings. No code changes are needed.
