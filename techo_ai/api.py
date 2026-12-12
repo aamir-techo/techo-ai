@@ -85,11 +85,18 @@ def get_chat(chat: str) -> dict:
 					"arguments": call.get("arguments") or {},
 				}
 			)
+	elapsed = None
+	if doc.status == runner.THINKING and doc.get("run_started"):
+		elapsed = max(
+			0, (frappe.utils.now_datetime() - frappe.utils.get_datetime(doc.run_started)).total_seconds()
+		)
 	return {
 		"name": doc.name,
 		"title": doc.title,
 		"channel": doc.channel,
 		"status": doc.status,
+		"activity": doc.get("activity") if doc.status == runner.THINKING else None,
+		"elapsed": elapsed,
 		"error": doc.error,
 		"messages": _render(doc, tools),
 		"pending": pending,
@@ -148,7 +155,7 @@ def decide(chat: str, approve: int | str) -> str:
 	doc = _own_chat(chat, for_update=True)
 	if doc.status != runner.WAITING or not doc.pending_calls:
 		frappe.throw(_("Nothing is waiting for approval in this chat."))
-	doc.status = runner.THINKING
+	runner.mark_thinking(doc)
 	doc.flags.ignore_permissions = True
 	doc.save()
 	runner.enqueue(doc.name, decision="approve" if frappe.utils.cint(approve) else "decline")
@@ -162,8 +169,7 @@ def retry(chat: str) -> str:
 	doc = _own_chat(chat, for_update=True)
 	if doc.status != runner.FAILED:
 		frappe.throw(_("Only a chat that failed can be retried."))
-	doc.status = runner.THINKING
-	doc.error = None
+	runner.mark_thinking(doc)
 	doc.flags.ignore_permissions = True
 	doc.save()
 	runner.enqueue(doc.name)

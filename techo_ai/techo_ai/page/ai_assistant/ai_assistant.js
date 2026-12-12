@@ -174,6 +174,8 @@ class TechoAIChat {
 	new_chat() {
 		this.chat = null;
 		this.data = null;
+		this.sig = null;
+		this.live_since(null);
 		this.stop_poll();
 		frappe.set_route("ai-assistant");
 		this.show_empty();
@@ -263,23 +265,95 @@ class TechoAIChat {
 
 	render(fresh) {
 		const d = this.data;
-		const near_bottom = this.$scroll[0].scrollHeight - this.$scroll.scrollTop() - this.$scroll.innerHeight() < 120;
+		// redraw the conversation only when something new arrived; the loader updates by itself, so
+		// its animation runs smoothly between checks
+		const sig = [d.name, d.status, d.messages.length, (d.pending || []).length, d.error].join("|");
+		const thinking = d.status === "Thinking";
+		this.live_since(thinking ? d.elapsed : null);
+		if (!fresh && sig === this.sig) {
+			this.update_live(d.activity);
+			return;
+		}
+		this.sig = sig;
+		const near_bottom = this.$scroll[0].scrollHeight - this.$scroll.scrollTop() - this.$scroll.innerHeight() < 160;
+		const open = new Set(this.$thread.find(".tai-steps.open").map((_i, el) => $(el).data("key")).get());
 		this.set_title(d.title);
-		this.$thread.html(this.turns(d.messages).join("") + this.tail(d));
+		this.$thread.html(this.turns(d.messages, thinking).join("") + this.tail(d));
+		this.$thread.find(".tai-steps").each((_i, el) => {
+			if (open.has($(el).data("key"))) $(el).addClass("open");
+		});
 		this.$thread.find(".tai-steps-toggle").on("click", (e) => $(e.currentTarget).closest(".tai-steps").toggleClass("open"));
 		this.$thread.find(".tai-step-row").on("click", (e) => $(e.currentTarget).next(".tai-step-detail").toggle());
 		this.$thread.find(".tai-retry").on("click", () => this.call("retry", { chat: this.chat }));
+		this.update_live(d.activity);
 		this.render_review();
-		this.set_busy(d.status === "Thinking");
+		this.set_busy(thinking);
 		if (fresh || near_bottom) this.$scroll.scrollTop(this.$scroll[0].scrollHeight);
 	}
 
-	turns(messages) {
+	// Loader ---------------------------------------------------------------------------------------
+
+	live_since(elapsed) {
+		if (elapsed == null) {
+			this.live_started = null;
+			clearInterval(this.live_timer);
+			this.live_timer = null;
+			return;
+		}
+		// the server says how long the run has been going; the clock then ticks here
+		const started = Date.now() - elapsed * 1000;
+		if (!this.live_started || Math.abs(this.live_started - started) > 3000) this.live_started = started;
+		if (!this.live_timer) this.live_timer = setInterval(() => this.tick(), 500);
+	}
+
+	tick() {
+		if (!this.live_started) return;
+		const s = Math.max(0, Math.floor((Date.now() - this.live_started) / 1000));
+		const text = s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
+		this.$thread.find(".tai-live-time").text(text);
+		// "Thinking" alone says little: rotate a few honest phrases while the model works
+		if (this.live_activity === "Thinking") {
+			const phrases = [__("Thinking"), __("Working it out"), __("Checking the details"), __("Putting it together")];
+			const phrase = phrases[Math.floor(s / 3) % phrases.length];
+			const $t = this.$thread.find(".tai-live-text");
+			if ($t.text() !== phrase + "\u2026") $t.text(phrase + "\u2026");
+		}
+	}
+
+	update_live(activity) {
+		const labels = { Starting: __("Getting started"), Thinking: __("Thinking") };
+		this.live_activity = activity || "Thinking";
+		const text = (labels[this.live_activity] || this.live_activity) + "\u2026";
+		const $t = this.$thread.find(".tai-live-text");
+		if ($t.length && this.live_activity !== "Thinking" && $t.text() !== text) {
+			$t.text(text).removeClass("tai-fade-in");
+			void $t[0].offsetWidth; // restart the fade for the new step
+			$t.addClass("tai-fade-in");
+		}
+		this.tick();
+	}
+
+	live_html(with_skeleton) {
+		return `<div class="tai-live">
+			<div class="tai-live-line"><span class="tai-spark-sm">${SPARKLES}</span><span class="tai-live-text">${__("Thinking")}\u2026</span><span class="tai-live-time"></span></div>
+			${with_skeleton ? '<div class="tai-skeleton"><i></i><i></i><i></i></div>' : ""}
+		</div>`;
+	}
+
+	loader_message() {
+		return `<div class="tai-msg tai-bot tai-pending">
+			<span class="tai-avatar tai-avatar-live">${SPARKLES}</span>
+			<div class="tai-bot-body"><div class="tai-name">${esc(this.assistant_name())}</div>${this.live_html(true)}</div>
+		</div>`;
+	}
+
+	turns(messages, thinking = false) {
 		// group the assistant's text and steps between two user messages into one turn
 		const out = [];
 		let turn = null;
-		const flush = () => {
-			if (turn) out.push(this.render_turn(turn));
+		let n = 0;
+		const flush = (live = false) => {
+			if (turn) out.push(this.render_turn(turn, n++, live));
 			turn = null;
 		};
 		messages.forEach((m) => {
@@ -294,7 +368,9 @@ class TechoAIChat {
 			else if (last && last.steps) last.steps.push(m);
 			else turn.push({ steps: [m] });
 		});
-		flush();
+		// while working, the loader sits inside the reply being built
+		flush(thinking);
+		this.loader_in_turn = thinking && messages.length && messages[messages.length - 1].kind !== "user";
 		return out;
 	}
 
@@ -310,11 +386,13 @@ class TechoAIChat {
 		</div>`;
 	}
 
-	render_turn(turn) {
+	render_turn(turn, n, live = false) {
 		// in the order they happened: words, the steps taken, more words
-		const body = turn.map((item) => (item.steps ? this.render_steps(item.steps) : `<div class="tai-md">${this.markdown(item.text)}</div>`)).join("");
-		return `<div class="tai-msg tai-bot">
-			${this.avatar()}
+		const body =
+			turn.map((item, i) => (item.steps ? this.render_steps(item.steps, `${n}-${i}`) : `<div class="tai-md">${this.markdown(item.text)}</div>`)).join("") +
+			(live ? this.live_html(false) : "");
+		return `<div class="tai-msg tai-bot ${live ? "tai-pending" : ""}">
+			${live ? `<span class="tai-avatar tai-avatar-live">${SPARKLES}</span>` : this.avatar()}
 			<div class="tai-bot-body">
 				<div class="tai-name">${esc(this.assistant_name())}</div>
 				${body}
@@ -322,7 +400,7 @@ class TechoAIChat {
 		</div>`;
 	}
 
-	render_steps(steps) {
+	render_steps(steps, key = "") {
 		const failed = steps.filter((s) => s.outcome === "Failed").length;
 		const changes = steps.filter((s) => s.changes && s.outcome === "Done").length;
 		let label = steps.length === 1 ? __("1 step") : __("{0} steps", [steps.length]);
@@ -337,7 +415,7 @@ class TechoAIChat {
 				</div>`
 			)
 			.join("");
-		return `<div class="tai-steps ${failed ? "has-failed" : ""}">
+		return `<div class="tai-steps ${failed ? "has-failed" : ""}" data-key="${key}">
 			<button class="tai-steps-toggle">${icon(failed ? "es-line-alert-circle" : "es-line-double-check")}<span>${esc(label)}</span><span class="tai-chevron">${icon("es-line-down", "xs")}</span></button>
 			<div class="tai-steps-list">${rows}</div>
 		</div>`;
@@ -345,7 +423,7 @@ class TechoAIChat {
 
 	tail(d) {
 		if (d.status === "Thinking") {
-			return `<div class="tai-msg tai-bot">${this.avatar()}<div class="tai-bot-body"><div class="tai-thinking">${__("Working on it")}</div></div></div>`;
+			return this.loader_in_turn ? "" : this.loader_message();
 		}
 		if (d.status === "Failed") {
 			return `<div class="tai-error">
@@ -448,6 +526,16 @@ class TechoAIChat {
 		if ((!text && !this.files.length) || this.busy) return;
 		this.set_busy(true);
 		const files = this.files.map((f) => f.url);
+		// show the message and the loader at once, before the server answers
+		if (!this.chat) this.$thread.empty();
+		this.$review.empty().hide();
+		this.$thread.find(".tai-error").remove();
+		const names = this.files.map((f) => `\n[Attached file: ${f.name} (${f.url})]`).join("");
+		this.$thread.append(this.render_user(text + names) + this.loader_message());
+		this.sig = null;
+		this.live_since(0);
+		this.update_live("Starting");
+		this.$scroll.scrollTop(this.$scroll[0].scrollHeight);
 		frappe
 			.call({ method: API + "send_message", args: { text, chat: this.chat, files: JSON.stringify(files) } })
 			.then((r) => {
@@ -459,11 +547,25 @@ class TechoAIChat {
 				this.load(this.chat);
 				this.refresh_list();
 			})
-			.catch(() => this.set_busy(false));
+			.catch(() => {
+				this.set_busy(false);
+				this.live_since(null);
+				this.$thread.find(".tai-pending").remove();
+			});
 	}
 
 	call(method, args) {
 		this.$review.find("button").prop("disabled", true);
+		if (method === "decide" || method === "retry") {
+			// the work starts again: show the loader straight away
+			this.$review.empty().hide();
+			this.$thread.find(".tai-error").remove();
+			this.$thread.append(this.loader_message());
+			this.sig = null;
+			this.live_since(0);
+			this.update_live(method === "decide" && args.approve ? "Starting" : "Thinking");
+			this.$scroll.scrollTop(this.$scroll[0].scrollHeight);
+		}
 		return frappe.call({ method: API + method, args }).then(() => this.load(this.chat)).catch(() => this.load(this.chat));
 	}
 
@@ -478,7 +580,7 @@ class TechoAIChat {
 		this.poll = setInterval(() => {
 			if (!this.chat || !document.body.contains(this.$root[0])) return this.stop_poll();
 			this.load(this.chat);
-		}, 2000);
+		}, 1000);
 	}
 
 	stop_poll() {

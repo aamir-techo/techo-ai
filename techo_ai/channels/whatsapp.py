@@ -193,7 +193,7 @@ def handle_button(phone: str, link, button: str):
 		return send_text(phone, _("That chat is not yours."))
 	if chat.status != runner.WAITING or not chat.pending_calls:
 		return send_text(phone, _("Nothing is waiting for approval in that chat any more."))
-	chat.status = runner.THINKING
+	runner.mark_thinking(chat)
 	chat.flags.ignore_permissions = True
 	chat.save()
 	# a reply about a scheduled job's run continues in that chat

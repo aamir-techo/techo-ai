@@ -31,7 +31,7 @@ import frappe
 
 MARKER = "_techo_ai_tool"
 HOOK = "techo_ai_tools"
-MAX_RESULT_CHARS = 12000
+MAX_RESULT_CHARS = 8000
 
 
 @dataclass

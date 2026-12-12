@@ -40,12 +40,21 @@ class Reply:
 
 class Provider:
 	def __init__(
-		self, model: str, api_key: str | None = None, base_url: str | None = None, timeout: int = 90
+		self,
+		model: str,
+		api_key: str | None = None,
+		base_url: str | None = None,
+		timeout: int = 90,
+		effort: str | None = None,
 	):
 		self.model = model
 		self.api_key = api_key or ""
 		self.base_url = (base_url or "").rstrip("/")
 		self.timeout = timeout
+		# how hard a thinking model reasons before answering: "low" is much faster for ERP work
+		self.effort = (effort or "").lower() or None
+		# called with the seconds about to be waited, when the provider asks us to slow down
+		self.on_wait = None
 
 	def complete(self, system: str, messages: list[dict], tools: list[dict]) -> Reply:
 		raise NotImplementedError
@@ -69,7 +78,10 @@ class Provider:
 					raise ProviderError("The model sent back something that is not JSON.") from e
 			last = resp
 			if resp.status_code in (429, 500, 502, 503, 529) and attempt == 0:
-				time.sleep(min(_retry_after(resp), 20))
+				wait = min(_retry_after(resp), 20)
+				if self.on_wait:
+					self.on_wait(wait)
+				time.sleep(wait)
 				continue
 			break
 		raise ProviderError(_error_text(last))
@@ -121,8 +133,16 @@ class OpenAICompatible(Provider):
 		headers = {"Content-Type": "application/json"}
 		if self.api_key:
 			headers["Authorization"] = f"Bearer {self.api_key}"
-		data = self._post(f"{self.base_url}/chat/completions", headers, body)
-		return self.from_api(data)
+		url = f"{self.base_url}/chat/completions"
+		if self.effort and not _effort_refused(self.base_url, self.model):
+			try:
+				return self.from_api(self._post(url, headers, {**body, "reasoning_effort": self.effort}))
+			except ProviderError as e:
+				# models that do not think refuse the setting: remember, and ask again without it
+				if "reasoning" not in str(e).lower():
+					raise
+				_remember_effort_refused(self.base_url, self.model)
+		return self.from_api(self._post(url, headers, body))
 
 	@staticmethod
 	def to_api(system: str, messages: list[dict]) -> list[dict]:
@@ -304,6 +324,28 @@ class Anthropic(Provider):
 # Helpers -----------------------------------------------------------------------------------------
 
 
+def _effort_key(base_url: str, model: str) -> str:
+	return f"techo_ai:no_effort:{base_url}:{model}"
+
+
+def _effort_refused(base_url: str, model: str) -> bool:
+	try:
+		import frappe
+
+		return bool(frappe.cache.get_value(_effort_key(base_url, model)))
+	except Exception:
+		return False
+
+
+def _remember_effort_refused(base_url: str, model: str):
+	try:
+		import frappe
+
+		frappe.cache.set_value(_effort_key(base_url, model), 1, expires_in_sec=7 * 24 * 3600)
+	except Exception:
+		pass
+
+
 def _new_id() -> str:
 	return f"call_{uuid.uuid4().hex[:12]}"
 
@@ -335,7 +377,12 @@ def from_settings(settings, model: str | None = None) -> Provider:
 	model = (model or settings.model or "").strip()
 	if not model:
 		raise ProviderError("Set the model name in AI Assistant Settings.")
+	# an empty setting (a site set up before this option existed) means the default, Low
+	effort = {"": "low", "Low (fastest)": "low", "Medium": "medium", "High (slowest)": "high"}.get(
+		settings.get("thinking") or ""
+	)
 	return cls(
+		effort=effort if cls is OpenAICompatible else None,
 		model=model,
 		api_key=settings.get_password("api_key", raise_exception=False) if settings.api_key else None,
 		base_url=settings.base_url,
