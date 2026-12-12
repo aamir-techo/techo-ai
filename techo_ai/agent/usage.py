@@ -27,7 +27,7 @@ def check_limit(user: str, settings):
 		)
 
 
-def record(chat, settings, provider, reply):
+def record(chat, settings, provider, reply, seconds: float | None = None):
 	chat.model_calls = int(chat.get("model_calls") or 0) + 1
 	chat.input_tokens = int(chat.get("input_tokens") or 0) + reply.input_tokens
 	chat.output_tokens = int(chat.get("output_tokens") or 0) + reply.output_tokens
@@ -43,5 +43,9 @@ def record(chat, settings, provider, reply):
 			"model": provider.model,
 			"input_tokens": reply.input_tokens,
 			"output_tokens": reply.output_tokens,
+			"seconds": seconds,
+			# the queue wait belongs to the first call of a run only
+			"wait_seconds": None if chat.flags.wait_logged else chat.get("wait_seconds"),
 		}
 	).insert(ignore_permissions=True)
+	chat.flags.wait_logged = True

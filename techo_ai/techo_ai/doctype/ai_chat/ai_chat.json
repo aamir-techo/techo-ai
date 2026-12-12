@@ -15,6 +15,8 @@
   "model",
   "error",
   "pending_calls",
+  "activity",
+  "run_started",
   "whatsapp_phone",
   "whatsapp_sent_upto",
   "usage_section",
@@ -22,6 +24,7 @@
   "cb_usage",
   "input_tokens",
   "output_tokens",
+  "wait_seconds",
   "messages_section",
   "messages"
  ],
@@ -100,6 +103,20 @@
    "read_only": 1
   },
   {
+   "fieldname": "activity",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Doing now",
+   "read_only": 1
+  },
+  {
+   "fieldname": "run_started",
+   "fieldtype": "Datetime",
+   "hidden": 1,
+   "label": "Run started",
+   "read_only": 1
+  },
+  {
    "fieldname": "whatsapp_phone",
    "fieldtype": "Data",
    "hidden": 1,
@@ -142,6 +159,13 @@
    "read_only": 1
   },
   {
+   "fieldname": "wait_seconds",
+   "fieldtype": "Float",
+   "label": "Last wait in the queue (seconds)",
+   "precision": "1",
+   "read_only": 1
+  },
+  {
    "fieldname": "messages_section",
    "fieldtype": "Section Break",
    "label": "Messages"
@@ -156,7 +180,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-12 04:00:00.000000",
+ "modified": "2026-12-12 11:00:00.000000",
  "modified_by": "Administrator",
  "module": "Techo AI",
  "name": "AI Chat",

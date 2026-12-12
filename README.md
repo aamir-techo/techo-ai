@@ -29,6 +29,9 @@ inside ERPNext and under its permissions):
 | Submitting | Optional (off by default): submit drafts after approval |
 | Scripts | Off by default. When switched on, for jobs that must come out the same every time, it writes a Server Script that stays switched off until a System Manager checks and enables it |
 
+**New in 0.4**: faster replies (Thinking level, field guide, shorter history, front of the queue),
+a live loader that shows what the assistant is doing with a timer, and timings in the usage log.
+
 **New in 0.3**: a cleaner chat screen built on Frappe's own design (light and dark), usage tracking
 with an optional monthly limit per person (AI Usage Log, by person, company and model), tighter
 limits on what it may change, private chats enforced on every route, a limit on WhatsApp code
@@ -78,6 +81,26 @@ many small open models do not. Text PDFs, spreadsheets and emails work with any 
 
 **Notes about this site** in the settings is read before every chat. Use it for your own words
 and habits, for example "QC means an Anant quality inspection using the Electrical QC template".
+
+## Speed
+
+A reply often takes a few trips to the model: look someone up, make the change, then answer. To keep
+each trip quick:
+
+- **Thinking** (AI Assistant Settings): how long a thinking model such as Gemini 3 reasons before
+  each step. **Low** (the default) is much faster and right for most ERP work; raise it for hard
+  analysis. Models that do not think ignore it.
+- A **field guide** of the usual fields of common records (Task, Project, Customer, invoices, orders
+  ...) is built from your own site, so the assistant rarely needs a step to look fields up.
+- Results from earlier in a chat are sent again shortened, so long chats stay quick.
+- The assistant's job goes to the front of the background queue, ahead of backups and reposts.
+- The screen shows what it is doing as it happens ("Looking up “Ravi”", "Creating task ...")
+  with a timer.
+
+To see where the time goes, open **AI Usage Log**: each call has the model's seconds, and the first
+call of a run has how long it waited for a background worker. Each step in a chat has its seconds
+too. A long wait means the workers are busy (`bench --site <site> show-pending-jobs`); long model
+seconds mean a slower model, a higher Thinking level, or a free tier under load.
 
 ## WhatsApp
 

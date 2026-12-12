@@ -19,9 +19,10 @@ from __future__ import annotations
 
 import base64
 import json
+import time
 
 import frappe
-from frappe.utils import strip_html
+from frappe.utils import get_datetime, now_datetime, strip_html
 
 from techo_ai.agent import prompt, providers, registry, usage
 
@@ -34,6 +35,7 @@ NOT_DONE_TEXT = "This was not done: the person moved on without approving it."
 DECLINED_TEXT = "The person declined this change, so it was not made. Do not try it again unless they ask."
 REALTIME_EVENT = "techo_ai_chat_update"
 FILES_KEPT = 3  # files are sent to the model again only for the last few tool results that had them
+OLD_RESULT_CHARS = 1500  # results from earlier turns are sent again shortened, to keep each step quick
 MAX_FILE_BYTES = 8 * 1024 * 1024
 
 
@@ -43,6 +45,8 @@ def enqueue(chat_name: str, decision: str | None = None):
 		"techo_ai.agent.runner.run",
 		queue="long",
 		timeout=1800,
+		# ahead of backups and reposts waiting on the same queue: a person is waiting for this
+		at_front=True,
 		enqueue_after_commit=True,
 		chat_name=chat_name,
 		decision=decision,
@@ -53,6 +57,8 @@ def run(chat_name: str, decision: str | None = None):
 	"""decision is "approve" or "decline" when the job resumes after an approval card."""
 	chat = frappe.get_doc("AI Chat", chat_name)
 	settings = frappe.get_single("AI Assistant Settings")
+	if chat.get("run_started"):
+		chat.wait_seconds = max(0, (now_datetime() - get_datetime(chat.run_started)).total_seconds())
 	try:
 		tools = registry.get_tools()
 		if decision and chat.get("pending_calls"):
@@ -85,16 +91,22 @@ def run(chat_name: str, decision: str | None = None):
 
 def loop(chat, settings, tools: dict[str, registry.Tool]):
 	provider = providers.from_settings(settings, model=chat.get("model"))
+	provider.on_wait = lambda secs: set_activity(
+		chat, f"Waiting for the model ({int(secs)}s, its rate limit)"
+	)
 	system = prompt.system_prompt(settings, tools, chat)
 	schemas = [t.schema() for t in tools.values()]
 	max_steps = int(settings.max_steps or 20)
 	auto = makes_changes_without_asking(chat, settings)
 	for _ in range(max_steps):
 		usage.check_limit(chat.user, settings)
+		set_activity(chat, "Thinking")
+		started = time.monotonic()
 		reply = provider.complete(system, history(chat), schemas)
-		usage.record(chat, settings, provider, reply)
+		seconds = round(time.monotonic() - started, 2)
+		usage.record(chat, settings, provider, reply, seconds)
 		calls = reply.tool_calls
-		add_message(chat, "assistant", reply.text, tool_calls=calls or None)
+		add_message(chat, "assistant", reply.text, tool_calls=calls or None, seconds=seconds)
 		if not calls:
 			set_status(chat, IDLE)
 			return
@@ -141,8 +153,10 @@ def execute_calls(chat, calls: list[dict], tools: dict[str, registry.Tool]):
 		elif "_unparsed" in args:
 			result, outcome = "The arguments were not valid JSON. Send them again as a JSON object.", "Failed"
 		else:
+			set_activity(chat, progress_text(tool.summary(args)))
 			frappe.db.savepoint("techo_ai_tool")
 			frappe.local.techo_ai_chat = chat.name
+			started = time.monotonic()
 			try:
 				out = registry.run_tool(tool, args)
 				result, files, outcome = out.text, out.files, "Done"
@@ -152,6 +166,7 @@ def execute_calls(chat, calls: list[dict], tools: dict[str, registry.Tool]):
 			finally:
 				frappe.local.techo_ai_chat = None
 				frappe.local.message_log = []
+				seconds = round(time.monotonic() - started, 2)
 		add_message(
 			chat,
 			"tool",
@@ -160,6 +175,7 @@ def execute_calls(chat, calls: list[dict], tools: dict[str, registry.Tool]):
 			tool_name=call["name"],
 			outcome=outcome,
 			attachments=json.dumps([f.__dict__ for f in files]) if files else None,
+			seconds=seconds if tool and "_unparsed" not in args else None,
 		)
 		save(chat)
 
@@ -181,6 +197,8 @@ def history(chat) -> list[dict]:
 	rows = list(chat.messages)
 	with_files = [r.idx for r in rows if r.role == "tool" and r.get("attachments")]
 	recent_files = set(with_files[-FILES_KEPT:])
+	# results from before the person's latest message are shortened: the model already used them
+	last_user = max((r.idx for r in rows if r.role == "user"), default=0)
 	for row in rows:
 		if row.role == "user":
 			out.append({"role": "user", "content": row.content or ""})
@@ -190,11 +208,16 @@ def history(chat) -> list[dict]:
 				msg["tool_calls"] = json.loads(row.tool_calls)
 			out.append(msg)
 		elif row.role == "tool":
+			content = row.content or ""
+			if row.idx < last_user and len(content) > OLD_RESULT_CHARS:
+				content = (
+					content[:OLD_RESULT_CHARS] + " ... (shortened; run the tool again if you need all of it)"
+				)
 			msg = {
 				"role": "tool",
 				"tool_call_id": row.tool_call_id,
 				"name": row.tool_name,
-				"content": row.content or "",
+				"content": content,
 			}
 			if row.get("attachments"):
 				if row.idx in recent_files:
@@ -275,7 +298,53 @@ def save(chat):
 def set_status(chat, status: str, error: str | None = None):
 	chat.status = status
 	chat.error = error
+	if status != THINKING:
+		chat.activity = None
 	save(chat)
+
+
+def set_activity(chat, text: str):
+	"""What the assistant is doing right now, for the loader ("Looking up “Ravi”")."""
+	chat.activity = (text or "")[:140]
+	save(chat)
+
+
+def mark_thinking(chat):
+	"""A run is about to start: the loader shows from now, and the queue wait is measured."""
+	chat.status = THINKING
+	chat.error = None
+	chat.activity = "Starting"
+	chat.run_started = now_datetime()
+
+
+# "Looked up X" (as shown on finished steps) becomes "Looking up X" while it happens
+_PROGRESS = {
+	"Looked": "Looking",
+	"Searched": "Searching",
+	"Read": "Reading",
+	"Counted": "Counting",
+	"Added": "Adding",
+	"Opened": "Opening",
+	"Listed": "Listing",
+	"Checked": "Checking",
+	"Ran": "Running",
+	"Create": "Creating",
+	"Change": "Changing",
+	"Send": "Sending",
+	"Assign": "Assigning",
+	"Attach": "Attaching",
+	"Submit": "Submitting",
+	"Save": "Saving",
+	"Plan": "Planning",
+	"Comment": "Commenting",
+	"Ask": "Asking",
+	"Write": "Writing",
+}
+
+
+def progress_text(summary: str) -> str:
+	first, _sep, rest = (summary or "").partition(" ")
+	return f"{_PROGRESS.get(first, first)} {rest}".strip()
 
 
 def fail(chat, message: str):

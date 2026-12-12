@@ -46,8 +46,7 @@ def add_turn(doc, text: str, files: list[str] | None = None):
 	if attached:
 		text += "\n\n" + "\n".join(f"[Attached file: {f['file_name']} ({f['file_url']})]" for f in attached)
 	runner.add_message(doc, "user", text)
-	doc.status = runner.THINKING
-	doc.error = None
+	runner.mark_thinking(doc)
 	doc.flags.ignore_permissions = True
 	doc.save()
 

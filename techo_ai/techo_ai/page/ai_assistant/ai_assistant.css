@@ -332,23 +332,153 @@
 	overflow-y: auto;
 }
 
-/* Thinking, errors */
-.tai-thinking {
+/* Loader: while the assistant works ------------------------------------------------------------- */
+.tai-avatar-live {
+	position: relative;
+	isolation: isolate;
+}
+.tai-avatar-live::before {
+	/* a slowly turning gradient ring, Gemini-style */
+	content: "";
+	position: absolute;
+	inset: -3px;
+	border-radius: 50%;
+	background: conic-gradient(
+		from 0deg,
+		var(--ink-blue-4, #60a5fa),
+		var(--ink-violet-4, #a78bfa),
+		var(--ink-pink-4, #f472b6),
+		var(--ink-amber-4, #fbbf24),
+		var(--ink-blue-4, #60a5fa)
+	);
+	z-index: -2;
+	animation: tai-spin 2.4s linear infinite;
+}
+.tai-avatar-live::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: 50%;
+	background: var(--ink-gray-9, var(--gray-900));
+	z-index: -1;
+}
+.tai-avatar-live svg {
+	animation: tai-breathe 1.8s ease-in-out infinite;
+}
+.tai-live {
+	margin-top: 2px;
+}
+.tai-md + .tai-live,
+.tai-steps + .tai-live {
+	margin-top: 10px;
+}
+.tai-live-line {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 22px;
+}
+.tai-spark-sm {
+	display: flex;
+	color: var(--ink-violet-5, var(--purple-500, #8b5cf6));
+	animation: tai-spin 3.2s linear infinite;
+}
+.tai-spark-sm svg {
+	width: 14px;
+	height: 14px;
+}
+.tai-live-text {
 	display: inline-block;
+	font-size: var(--text-base, 14px);
 	color: var(--tai-muted);
-	background: linear-gradient(90deg, var(--tai-muted) 0%, var(--tai-ink-strong) 50%, var(--tai-muted) 100%);
-	background-size: 200% 100%;
+	background: linear-gradient(90deg, var(--tai-muted) 0%, var(--tai-ink-strong) 45%, var(--tai-muted) 90%);
+	background-size: 220% 100%;
 	-webkit-background-clip: text;
 	background-clip: text;
 	-webkit-text-fill-color: transparent;
+	animation: tai-shimmer 1.8s linear infinite;
+}
+.tai-live-time {
+	font-size: var(--text-xs, 11px);
+	color: var(--tai-muted);
+	font-variant-numeric: tabular-nums;
+	padding: 1px 6px;
+	border-radius: 6px;
+	background: var(--tai-hover);
+}
+.tai-live-time:empty {
+	display: none;
+}
+.tai-fade-in {
+	animation: tai-shimmer 1.8s linear infinite, tai-fade 0.35s ease-out;
+}
+.tai-skeleton {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-top: 12px;
+	max-width: 520px;
+}
+.tai-skeleton i {
+	display: block;
+	height: 10px;
+	border-radius: 6px;
+	background: linear-gradient(
+		90deg,
+		var(--surface-gray-2, var(--subtle-fg)) 0%,
+		var(--surface-gray-3, var(--gray-200)) 40%,
+		var(--surface-gray-2, var(--subtle-fg)) 80%
+	);
+	background-size: 220% 100%;
 	animation: tai-shimmer 1.6s linear infinite;
+}
+.tai-skeleton i:nth-child(1) {
+	width: 92%;
+}
+.tai-skeleton i:nth-child(2) {
+	width: 76%;
+	animation-delay: 0.15s;
+}
+.tai-skeleton i:nth-child(3) {
+	width: 48%;
+	animation-delay: 0.3s;
 }
 @keyframes tai-shimmer {
 	from {
-		background-position: 200% 0;
+		background-position: 110% 0;
 	}
 	to {
-		background-position: -200% 0;
+		background-position: -110% 0;
+	}
+}
+@keyframes tai-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+@keyframes tai-breathe {
+	50% {
+		transform: scale(0.82) rotate(12deg);
+		opacity: 0.85;
+	}
+}
+@keyframes tai-fade {
+	from {
+		opacity: 0;
+		transform: translateY(3px);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.tai-avatar-live::before,
+	.tai-avatar-live svg,
+	.tai-spark-sm,
+	.tai-live-text,
+	.tai-skeleton i,
+	.tai-dot.blue {
+		animation: none;
+	}
+	.tai-live-text {
+		-webkit-text-fill-color: currentColor;
 	}
 }
 @keyframes tai-pulse {
